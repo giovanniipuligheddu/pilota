@@ -129,7 +129,7 @@ function Speaker({ level }: { level: number }) {
   )
 }
 
-/** Fine volume control: drag along the bar. Shows the dragged value at once, without waiting for the daemon. */
+/** Fine volume control: a slim track with a round thumb. Follows the finger at once, without waiting for the daemon. */
 function VolumePanel(props: { open: boolean; volume: number; setVolume: (l: number) => void; onClose: () => void }) {
   const [drag, setDrag] = useState<number | null>(null)
   const bar = useRef<HTMLDivElement>(null)
@@ -147,9 +147,8 @@ function VolumePanel(props: { open: boolean; volume: number; setVolume: (l: numb
   }
 
   return (
-    <Panel open={props.open} className="volume-panel" title={t('volume')} onClose={props.onClose}>
+    <Panel open={props.open} className="volume-panel" title={null} onClose={props.onClose}>
       <div className="volume-body">
-        <span className={`volume-value ${drag !== null ? 'dragging' : ''}`}>{shown}</span>
         <div
           ref={bar}
           className={`slider ${drag !== null ? 'dragging' : ''}`}
@@ -169,7 +168,9 @@ function VolumePanel(props: { open: boolean; volume: number; setVolume: (l: numb
           onPointerCancel={() => setDrag(null)}
           onKeyDown={key}
         >
+          <span className="track" />
           <span className="fill" />
+          <span className="thumb" />
         </div>
       </div>
     </Panel>

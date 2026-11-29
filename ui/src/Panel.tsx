@@ -16,13 +16,13 @@ export default function Panel({ open, className, title, onClose, children }: Pro
     <section
       className={`panel ${className} ${open ? 'open' : ''}`}
       inert={!open}
-      aria-labelledby={id}
+      aria-labelledby={title ? id : undefined}
       ref={swipe.ref}
       {...swipe.handlers}
     >
       <div className="grab" {...swipe.grab}>
         <span className="handle" />
-        <h2 id={id}>{title}</h2>
+        {title && <h2 id={id}>{title}</h2>}
       </div>
       {children}
     </section>
