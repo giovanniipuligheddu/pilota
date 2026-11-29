@@ -28,7 +28,7 @@ main {
 
 h1 {
   margin: 0;
-  font-size: 5vmin;
+  font-size: 6vmin;
   font-weight: 500;
 }
 
@@ -37,10 +37,42 @@ p {
   font-size: 3.5vmin;
 }
 
-.ok {
-  color: #4ade80;
+.hint {
+  color: #9aa0a6;
 }
 
-.bad {
+.wordmark {
+  font-size: 5vmin;
+  letter-spacing: 0.3em;
+  color: #5f6368;
+}
+
+.reverse {
+  background: #000;
+}
+
+.gear {
+  font-size: 40vmin;
+  font-weight: 700;
+  line-height: 1;
+  color: #fbbf24;
+}
+
+/* connection: a small green dot when fine, a red banner when the daemon is unreachable */
+.status {
+  position: fixed;
+  top: 2vmin;
+  right: 2vmin;
+  font-size: 3vmin;
+}
+
+.status.ok {
+  width: 1.5vmin;
+  height: 1.5vmin;
+  border-radius: 50%;
+  background: #4ade80;
+}
+
+.status.bad {
   color: #f87171;
 }

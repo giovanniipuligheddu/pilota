@@ -6,10 +6,13 @@ Rough order of work.
 
 - [x] Pick UI stack and language (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md))
 - [x] Runnable skeleton: Rust daemon ⇄ WebSocket ⇄ React UI
+- [x] System states BOOT → WELCOME → HOME + REVERSE, idle shutdown logic (inputs simulated)
 - [ ] Boot straight into a full-screen UI on the Pi 5 (cage + Chromium)
 - [ ] Home screen with app launcher, clock, volume
+- [ ] Welcome screen design
 - [ ] English + Italian translations
-- [ ] Ignition-sense safe shutdown
+- [ ] Car signal inputs on GPIO (door, ignition, reverse) + wake circuit
+- [ ] Real shutdown (`systemctl poweroff`) on idle
 - [ ] Read-only root filesystem + writable `/data`
 - [ ] Install script for Raspberry Pi OS Lite
 
@@ -26,7 +29,7 @@ Rough order of work.
 ## v0.4 — Vehicle
 
 - [ ] OBD-II over ELM327 (USB/Bluetooth): live gauges, read/clear fault codes
-- [ ] Reverse camera auto-switch on reverse-gear signal
+- [ ] Rear camera feed on the REVERSE screen (switching already works)
 
 ## v0.5 — Navigation
 

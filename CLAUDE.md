@@ -16,7 +16,7 @@ knows React but not Rust, so explain Rust changes in plain terms.
 
 ## Commands
 
-- Daemon: `cd daemon && cargo run` · `cargo test` · `cargo clippy -- -D warnings`
+- Daemon: `cd daemon && cargo run` (type `door`, `ign on/off`, `rev on/off` to simulate the car) · `cargo test` · `cargo clippy -- -D warnings`
 - Pi check: `cargo check --target aarch64-unknown-linux-gnu`
 - UI: `cd ui && npm run dev` (proxies /ws to the daemon) · `npm run build`
 

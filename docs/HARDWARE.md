@@ -19,16 +19,25 @@
 
 The Pi 5 wants **5 V at up to 5 A**. Under-powered, it limits USB current and may throttle.
 
-Car wiring has two feeds:
+The Pi is powered from the **permanent 12 V (battery)** feed, all the time. When it isn't
+running, it sits halted in low-power mode (`POWER_OFF_ON_HALT=1` in the bootloader EEPROM
+config) and draws a few mA. Check the buck converter's own standby draw too: it is never off.
 
-- **Permanent 12 V (battery):** powers the Pi so it can shut down cleanly.
-- **Switched 12 V (ignition/ACC):** used only as a *signal* that the car is on.
+### Car signals
 
-Planned shutdown flow:
+All of these reach the Pi through an opto-isolator — **never** 12 V straight into a GPIO.
 
-1. ACC goes low → GPIO input sees it (through an opto-isolator or voltage divider — **never** 12 V straight into a GPIO).
-2. PiLota waits a grace period (e.g. 30 s) in case the engine is restarted.
-3. PiLota runs a clean shutdown.
-4. A power controller cuts the permanent feed after the Pi halts, so it does not drain the battery.
+| Signal | Typical source | Used for |
+|--------|----------------|----------|
+| Unlock / door | Door courtesy-light switch or central-locking output | Wakes the Pi (wired to the Pi 5 power-button pads); door open → WELCOME |
+| Ignition (ACC/ON) | Switched 12 V | WELCOME → HOME; ignition off starts the idle timer |
+| Reverse | Reverse-light feed | Switches to the rear camera |
 
-Ready-made ignition power controllers exist and are a safer start than a custom circuit.
+Pin assignment is still open; until then, the daemon reads these from its terminal.
+
+### Power cycle
+
+1. Car unlocked → the door/unlock signal "presses" the power button → Pi boots (~10–15 s).
+2. Ignition off and no touch for 5 minutes → PiLota shuts down cleanly and the Pi halts again.
+
+See "System states" in [ARCHITECTURE.md](ARCHITECTURE.md) for what the screen shows in between.

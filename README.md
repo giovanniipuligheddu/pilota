@@ -45,7 +45,8 @@ Requirements: [Rust](https://rustup.rs) and Node.js 20+.
 # build the UI once, then run the daemon, which serves it
 cd ui && npm install && npm run build && cd ..
 cd daemon && cargo run
-# open http://127.0.0.1:8080
+# open http://127.0.0.1:8080, then type door / ign on / ign off / rev on / rev off
+# in the daemon terminal to simulate the car
 ```
 
 For live UI reloading, keep `cargo run` going and run `npm run dev` in `ui/`

@@ -22,6 +22,26 @@
 The UI only draws. The Rust program owns all hardware and state, and pushes updates to the UI
 over the WebSocket. Message types are defined once in Rust and generated into TypeScript.
 
+## System states
+
+The daemon owns the state (`daemon/src/state.rs`); the UI shows it and reports touches.
+
+```
+BOOT ──door opens──▶ WELCOME ──touch / 10 s / ignition ON──▶ HOME
+  └──────────────── ignition ON ────────────────────────────────▲
+
+REVERSE: shown on top of any state while reverse is engaged.
+```
+
+- **BOOT**: the Pi woke because the car was unlocked; nobody has opened a door yet.
+- **WELCOME**: a door opened. Ends on a touch, after 10 s, or when ignition comes on.
+- **HOME**: the normal screen. Never goes back to WELCOME.
+- **REVERSE** is an overlay: the chain above keeps running underneath. Leaving reverse returns
+  to wherever the chain is now (e.g. if ignition came on or WELCOME timed out while reversing,
+  it returns to HOME). Touches on the camera view are ignored.
+- **Idle shutdown**: ignition off and no input for 5 minutes → clean shutdown. Any input resets
+  the timer; ignition ON stops it.
+
 ## Decisions
 
 | Topic | Decision | Why |

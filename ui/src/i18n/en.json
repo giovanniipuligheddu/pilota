@@ -1,5 +1,7 @@
 {
   "greeting": "Welcome to PiLota",
+  "tapToContinue": "Tap to continue",
+  "rearCamera": "Rear camera",
   "connected": "Connected",
   "disconnected": "Disconnected — reconnecting…"
 }

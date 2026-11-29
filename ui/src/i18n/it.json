@@ -1,5 +1,7 @@
 {
   "greeting": "Benvenuto in PiLota",
+  "tapToContinue": "Tocca per continuare",
+  "rearCamera": "Telecamera posteriore",
   "connected": "Connesso",
   "disconnected": "Disconnesso — riconnessione…"
 }
