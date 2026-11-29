@@ -13,6 +13,32 @@ pub enum Screen {
     Reverse,
 }
 
+/// Accent colours the user can pick; the UI maps each to a tuned hue.
+#[derive(Serialize, Deserialize, TS, Debug, Clone, Copy, PartialEq, Default)]
+#[ts(export)]
+pub enum Accent {
+    #[default]
+    Amber,
+    Ice,
+    Red,
+    Sage,
+    Cobalt,
+}
+
+/// User preferences, saved by the daemon in the data dir.
+#[derive(Serialize, Deserialize, TS, Debug, Clone, Copy, PartialEq)]
+#[ts(export)]
+pub struct Settings {
+    pub accent: Accent,
+    pub clock_24h: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { accent: Accent::Amber, clock_24h: true }
+    }
+}
+
 /// Daemon → UI. Serialized as `{"type": "<Variant>", ...fields}`.
 #[derive(Serialize, TS)]
 #[serde(tag = "type")]
@@ -26,6 +52,9 @@ pub enum ServerMsg {
     Screen {
         screen: Screen,
     },
+    Settings {
+        settings: Settings,
+    },
 }
 
 /// UI → daemon.
@@ -34,6 +63,7 @@ pub enum ServerMsg {
 #[ts(export)]
 pub enum ClientMsg {
     Touch,
+    SetSettings { settings: Settings },
 }
 
 #[cfg(test)]
@@ -48,5 +78,10 @@ mod tests {
         assert_eq!(json, r#"{"type":"Screen","screen":"Welcome"}"#);
         let msg: ClientMsg = serde_json::from_str(r#"{"type":"Touch"}"#).unwrap();
         assert_eq!(msg, ClientMsg::Touch);
+        let msg: ClientMsg =
+            serde_json::from_str(r#"{"type":"SetSettings","settings":{"accent":"Sage","clock_24h":false}}"#)
+                .unwrap();
+        let settings = Settings { accent: Accent::Sage, clock_24h: false };
+        assert_eq!(msg, ClientMsg::SetSettings { settings });
     }
 }

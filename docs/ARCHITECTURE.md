@@ -54,6 +54,7 @@ REVERSE: shown on top of any state while reverse is engaged.
 | Screen | Resolution-independent layout; smallest target 1024×600 | End users pick their own screen; production panel is 1024×720 |
 | Storage | NVMe primary, microSD supported | NVMe is faster and sturdier; microSD keeps the entry cost low |
 | Filesystem | Read-only root + writable `/data` partition from v0.1 | Power is cut without warning; microSD corrupts easily |
+| Look | Geist, true black, hairlines, one accent the user picks (saved in `/data/settings.json`); Reverse is always amber | Calm at night, reads as an instrument; reverse must look the same every time |
 | Languages | English + Italian from v0.1, text in translation files | Retrofitting translations touches every screen |
 | Development | On a PC with simulated hardware; Rust cross-checked for arm64 | Fast iteration without the car |
 | Install | Script on Raspberry Pi OS Lite; flashable image at v1.0 | Script is quick to change while things move |

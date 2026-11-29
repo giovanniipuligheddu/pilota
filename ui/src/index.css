@@ -1,78 +1,378 @@
+/* PiLota — "instrument" visual language.
+   True black, warm off-white, hairlines, one accent. Sizes scale with the shorter screen side
+   (vmin) so 1024×600 and larger both fit; px floors keep touch targets usable. */
+
 :root {
   color-scheme: dark;
-  font-family: system-ui, sans-serif;
-  background: #0d0f12;
-  color: #e8eaed;
+  --bg: #000;
+  --raised: #121212;
+  --fg: #ecebe7;
+  --fg-2: rgb(236 235 231 / 0.6);
+  --fg-3: rgb(236 235 231 / 0.32);
+  --hair: rgb(236 235 231 / 0.12);
+  --reverse: #f5a524; /* fixed: reverse must always look the same, whatever the accent */
+
+  --sans: 'Geist Variable', system-ui, sans-serif;
+
+  --pad: max(3vmin, 16px);
+  --touch: max(9vmin, 56px);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --accent: #f2a93b;
+  font-family: var(--sans);
+  background: var(--bg);
+  color: var(--fg);
+  -webkit-font-smoothing: antialiased;
 }
+
+/* accents, each tuned to read on black without glare at night */
+[data-accent='Amber'] { --accent: #f2a93b; }
+[data-accent='Ice'] { --accent: #c9dbe6; }
+[data-accent='Red'] { --accent: #ff5c4d; }
+[data-accent='Sage'] { --accent: #a3c293; }
+[data-accent='Cobalt'] { --accent: #7b93ff; }
 
 body {
   margin: 0;
   overflow: hidden;
   user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 main {
+  position: relative;
   height: 100vh;
   display: grid;
   place-content: center;
+  justify-items: center;
   text-align: center;
-  gap: 1rem;
+  animation: enter 400ms var(--ease) both;
 }
 
-/* sizes scale with the shorter screen side so 1024×600 and larger both fit */
+h1, h2, p { margin: 0; font-weight: inherit; }
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* ---------- clock ---------- */
+
 .clock {
-  font-size: 22vmin;
-  font-weight: 200;
+  display: flex;
+  align-items: baseline;
+  font-weight: 150;
+  font-size: 26vmin;
   line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
 }
 
-h1 {
-  margin: 0;
+.clock .sep {
+  color: var(--accent);
+  margin: 0 0.02em;
+}
+
+.clock .period {
+  margin-left: 0.25em;
+  font-size: 0.18em;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--fg-2);
+}
+
+/* ---------- boot: the signature moment ---------- */
+
+.wordmark {
+  text-transform: uppercase;
+  font-size: max(4vmin, 22px);
+  font-weight: 300;
+  letter-spacing: 0.42em;
+  margin-right: -0.42em; /* tracking adds space after the last letter; keep it optically centred */
+  color: var(--fg);
+  animation: brighten 1400ms ease-out both;
+}
+
+.wordmark-rule {
+  width: 14vmin;
+  height: 1px;
+  margin-top: 2.4vmin;
+  background: var(--accent);
+  transform-origin: left;
+  animation: draw 900ms var(--ease) 500ms both;
+}
+
+/* ---------- welcome ---------- */
+
+.welcome { gap: 2vmin; }
+
+.welcome h1 {
   font-size: 6vmin;
-  font-weight: 500;
+  font-weight: 300;
+  letter-spacing: -0.01em;
+  color: var(--fg-2);
+  animation: enter 700ms var(--ease) 150ms both;
 }
 
-p {
-  margin: 0;
-  font-size: 3.5vmin;
+.welcome .ch {
+  display: inline-block;
+  animation: rise 700ms var(--ease) both;
+  animation-delay: calc(350ms + var(--i) * 70ms);
 }
 
 .hint {
-  color: #9aa0a6;
+  margin-top: 4vmin;
+  font-size: max(2.6vmin, 14px);
+  color: var(--fg-3);
+  animation: enter 600ms var(--ease) 1400ms both;
 }
 
-.wordmark {
-  font-size: 5vmin;
-  letter-spacing: 0.3em;
-  color: #5f6368;
+/* ---------- home ---------- */
+
+.face {
+  display: grid;
+  justify-items: center;
+  gap: 2.4vmin;
+  margin-bottom: var(--touch); /* sit optically above the rail */
 }
+
+.date {
+  font-size: max(3.4vmin, 18px);
+  color: var(--fg-2);
+}
+
+.dial {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  width: 62vmin;
+  height: 1.8vmin;
+  margin-top: 3vmin;
+}
+
+.dial span {
+  width: 1px;
+  height: 45%;
+  background: var(--hair);
+  transition: background 400ms, height 400ms var(--ease);
+}
+
+.dial .major {
+  height: 100%;
+  background: var(--fg-3);
+}
+
+.dial .now {
+  height: 140%;
+  background: var(--accent);
+  transition-duration: 0ms;
+}
+
+.rail {
+  position: absolute;
+  inset: auto var(--pad) var(--pad) auto;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: var(--touch);
+  height: var(--touch);
+  border-radius: 50%;
+  border: 1px solid var(--hair);
+  transition: background 200ms, border-color 200ms;
+}
+
+.icon-button:active {
+  background: var(--hair);
+}
+
+.icon-button svg {
+  width: 42%;
+  fill: none;
+  stroke: var(--fg-2);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+/* ---------- settings sheet ---------- */
+
+.sheet-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.sheet-layer.open { pointer-events: auto; }
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.65);
+  opacity: 0;
+  transition: opacity 300ms var(--ease);
+}
+
+.sheet {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: var(--pad) calc(var(--pad) * 2) calc(var(--pad) * 1.5);
+  background: var(--raised);
+  border-top: 1px solid var(--hair);
+  border-radius: 2.4vmin 2.4vmin 0 0;
+  text-align: left;
+  transform: translateY(100%);
+  transition: transform 360ms var(--ease);
+}
+
+.open .backdrop { opacity: 1; }
+.open .sheet { transform: none; }
+
+.sheet header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1vmin;
+}
+
+.sheet h2 {
+  font-size: max(3.6vmin, 20px);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 28% 1fr;
+  align-items: center;
+  min-height: calc(var(--touch) * 1.6);
+  border-top: 1px solid var(--hair);
+}
+
+.row-label {
+  font-size: max(2.8vmin, 15px);
+  color: var(--fg-2);
+}
+
+.swatches {
+  display: flex;
+  gap: max(3vmin, 16px);
+}
+
+.swatch {
+  display: grid;
+  justify-items: center;
+  gap: 1vmin;
+  min-width: var(--touch);
+  font-size: max(2.2vmin, 13px);
+  color: var(--fg-3);
+}
+
+.swatch .dot {
+  width: max(6.4vmin, 40px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--accent);
+  transition: box-shadow 200ms var(--ease);
+}
+
+.swatch[aria-checked='true'] { color: var(--fg); }
+
+.swatch[aria-checked='true'] .dot {
+  box-shadow: 0 0 0 3px var(--raised), 0 0 0 4.5px var(--fg);
+}
+
+.segmented {
+  display: inline-flex;
+  justify-self: start;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  padding: 4px;
+}
+
+.segmented button {
+  min-width: 18vmin;
+  height: calc(var(--touch) - 8px);
+  padding: 0 3vmin;
+  border-radius: 999px;
+  font-size: max(2.6vmin, 15px);
+  color: var(--fg-2);
+  transition: background 200ms, color 200ms;
+}
+
+.segmented [aria-checked='true'] {
+  background: var(--hair);
+  color: var(--accent);
+}
+
+/* ---------- reverse ---------- */
 
 .reverse {
-  background: #000;
+  gap: 2vmin;
+  animation-duration: 150ms; /* reverse must appear at once */
+}
+
+/* stand-in frame for the camera feed */
+.reverse::before {
+  content: '';
+  position: absolute;
+  inset: var(--pad);
+  border: 1px solid rgb(245 165 36 / 0.35);
+  border-radius: 1.2vmin;
 }
 
 .gear {
-  font-size: 40vmin;
-  font-weight: 700;
+  font-size: 30vmin;
+  font-weight: 250;
   line-height: 1;
-  color: #fbbf24;
+  color: var(--reverse);
 }
 
-/* connection: a small green dot when fine, a red banner when the daemon is unreachable */
+.reverse p {
+  font-size: max(3vmin, 16px);
+  color: var(--fg-2);
+}
+
+/* ---------- connection ---------- */
+
 .status {
   position: fixed;
-  top: 2vmin;
-  right: 2vmin;
-  font-size: 3vmin;
+  left: var(--pad);
+  bottom: var(--pad);
 }
 
 .status.ok {
-  width: 1.5vmin;
-  height: 1.5vmin;
+  width: 6px;
+  height: 6px;
+  margin: calc(var(--touch) / 2 - 3px) 0; /* lines up with the rail button's centre */
   border-radius: 50%;
-  background: #4ade80;
+  background: var(--fg-3);
 }
 
 .status.bad {
-  color: #f87171;
+  font-size: max(2.4vmin, 14px);
+  color: #ff6b5e;
+}
+
+/* ---------- motion ---------- */
+
+@keyframes enter { from { opacity: 0; transform: translateY(1.2vmin); } }
+@keyframes rise { from { opacity: 0; transform: translateY(0.25em); } }
+@keyframes brighten { from { opacity: 0; letter-spacing: 0.6em; } }
+@keyframes draw { from { transform: scaleX(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

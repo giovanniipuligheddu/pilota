@@ -1,7 +1,20 @@
 {
-  "greeting": "Benvenuto in PiLota",
+  "greetingMorning": "Buongiorno",
+  "greetingAfternoon": "Buon pomeriggio",
+  "greetingEvening": "Buonasera",
   "tapToContinue": "Tocca per continuare",
   "rearCamera": "Telecamera posteriore",
   "connected": "Connesso",
-  "disconnected": "Disconnesso — riconnessione…"
+  "disconnected": "Disconnesso — riconnessione…",
+  "settings": "Impostazioni",
+  "close": "Chiudi",
+  "accent": "Colore",
+  "accentAmber": "Ambra",
+  "accentIce": "Ghiaccio",
+  "accentRed": "Rosso",
+  "accentSage": "Salvia",
+  "accentCobalt": "Cobalto",
+  "clockFormat": "Orologio",
+  "clock24h": "24 ore",
+  "clock12h": "12 ore"
 }

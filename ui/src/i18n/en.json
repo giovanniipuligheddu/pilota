@@ -1,7 +1,20 @@
 {
-  "greeting": "Welcome to PiLota",
+  "greetingMorning": "Good morning",
+  "greetingAfternoon": "Good afternoon",
+  "greetingEvening": "Good evening",
   "tapToContinue": "Tap to continue",
   "rearCamera": "Rear camera",
   "connected": "Connected",
-  "disconnected": "Disconnected — reconnecting…"
+  "disconnected": "Disconnected — reconnecting…",
+  "settings": "Settings",
+  "close": "Close",
+  "accent": "Accent colour",
+  "accentAmber": "Amber",
+  "accentIce": "Ice",
+  "accentRed": "Red",
+  "accentSage": "Sage",
+  "accentCobalt": "Cobalt",
+  "clockFormat": "Clock",
+  "clock24h": "24-hour",
+  "clock12h": "12-hour"
 }

@@ -1,11 +1,13 @@
 mod msg;
+mod settings;
 mod state;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
 use axum::{response::Response, routing::get, Router};
-use msg::{ClientMsg, Screen, ServerMsg};
+use msg::{ClientMsg, Screen, ServerMsg, Settings};
 use state::{Event, Machine};
+use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::{mpsc, watch};
 use tower_http::services::ServeDir;
@@ -18,6 +20,14 @@ const ADDR: &str = "127.0.0.1:8080";
 struct App {
     events: mpsc::Sender<Event>,
     screen: watch::Receiver<Screen>,
+    settings: watch::Sender<Settings>,
+    settings_file: PathBuf,
+}
+
+/// Where settings live: `PILOTA_DATA`, else `/data` on the car and `daemon/data` during development.
+fn data_dir() -> PathBuf {
+    let default = if cfg!(debug_assertions) { "data" } else { "/data" };
+    PathBuf::from(std::env::var("PILOTA_DATA").unwrap_or_else(|_| default.into()))
 }
 
 #[tokio::main]
@@ -27,10 +37,17 @@ async fn main() {
     tokio::spawn(run_machine(events_rx, screen_tx));
     read_simulated_inputs(events.clone());
 
+    let dir = data_dir();
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        println!("cannot create data dir {}: {e}", dir.display());
+    }
+    let settings_file = dir.join("settings.json");
+    let (settings, _) = watch::channel(settings::load(&settings_file));
+
     let app = Router::new()
         .route("/ws", get(ws))
         .fallback_service(ServeDir::new(UI_DIR))
-        .with_state(App { events, screen });
+        .with_state(App { events, screen, settings, settings_file });
 
     let listener = tokio::net::TcpListener::bind(ADDR)
         .await
@@ -88,10 +105,13 @@ async fn ws(upgrade: WebSocketUpgrade, State(app): State<App>) -> Response {
     upgrade.on_upgrade(|socket| client(socket, app))
 }
 
-/// One connected UI: sends the screen (now and on every change) and the clock; receives touches.
+/// One connected UI: sends the screen and settings (now and on every change) and the clock;
+/// receives touches and settings changes.
 async fn client(mut socket: WebSocket, mut app: App) {
     let mut clock = tokio::time::interval(Duration::from_secs(1));
+    let mut settings = app.settings.subscribe();
     app.screen.mark_changed(); // so the current screen goes out right away
+    settings.mark_changed();
     loop {
         let msg = tokio::select! {
             _ = clock.tick() => ServerMsg::Clock { unix_ms: unix_ms() },
@@ -101,11 +121,16 @@ async fn client(mut socket: WebSocket, mut app: App) {
                 }
                 ServerMsg::Screen { screen: *app.screen.borrow_and_update() }
             }
+            _ = settings.changed() => ServerMsg::Settings { settings: *settings.borrow_and_update() },
             incoming = socket.recv() => match incoming {
                 Some(Ok(Message::Text(text))) => {
                     // malformed messages from the UI are ignored
-                    if let Ok(ClientMsg::Touch) = serde_json::from_str(text.as_str()) {
-                        let _ = app.events.send(Event::Touch).await;
+                    match serde_json::from_str(text.as_str()) {
+                        Ok(ClientMsg::Touch) => {
+                            let _ = app.events.send(Event::Touch).await;
+                        }
+                        Ok(ClientMsg::SetSettings { settings: new }) => save_settings(&app, new).await,
+                        Err(_) => {}
                     }
                     continue;
                 }
@@ -118,6 +143,18 @@ async fn client(mut socket: WebSocket, mut app: App) {
             break;
         }
     }
+}
+
+/// Saves to disk, then tells every connected UI. A failed save is logged but still applied,
+/// so the screen reacts; it is just lost at the next start.
+async fn save_settings(app: &App, new: Settings) {
+    let file = app.settings_file.clone();
+    match tokio::task::spawn_blocking(move || settings::save(&file, &new)).await {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => println!("cannot save settings: {e}"),
+        Err(e) => println!("settings save task failed: {e}"),
+    }
+    app.settings.send_replace(new);
 }
 
 fn unix_ms() -> u64 {

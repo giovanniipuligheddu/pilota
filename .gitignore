@@ -36,3 +36,4 @@ node_modules/
 # Project build output
 daemon/target/
 ui/dist/
+daemon/data/
