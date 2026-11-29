@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { ClientMsg } from './bindings/ClientMsg'
+import type { DateFormat } from './bindings/DateFormat'
 import type { Screen } from './bindings/Screen'
 import type { ServerMsg } from './bindings/ServerMsg'
 import type { Settings as Prefs } from './bindings/Settings'
@@ -7,14 +8,15 @@ import { lang, t } from './i18n'
 import Settings from './Settings'
 
 // what the UI shows until the daemon sends the saved settings
-const DEFAULTS: Prefs = { accent: 'Amber', clock_24h: true }
+const DEFAULTS: Prefs = { accent: 'Amber', clock_24h: true, date_format: 'Dmy' }
 
 export default function App() {
   const [connected, setConnected] = useState(false)
   const [now, setNow] = useState<Date | null>(null)
   const [screen, setScreen] = useState<Screen>('Boot')
   const [settings, setSettings] = useState<Prefs>(DEFAULTS)
-  const [sheetOpen, setSheetOpen] = useState(false)
+  const [temp, setTemp] = useState<number | null>(null)
+  const [panelOpen, setPanelOpen] = useState(false)
   const socket = useRef<WebSocket | null>(null)
 
   const send = (msg: ClientMsg) => {
@@ -34,6 +36,7 @@ export default function App() {
         if (msg.type === 'Clock') setNow(new Date(msg.unix_ms))
         if (msg.type === 'Screen') setScreen(msg.screen)
         if (msg.type === 'Settings') setSettings(msg.settings)
+        if (msg.type === 'OutsideTemp') setTemp(msg.celsius)
       }
       ws.onclose = () => {
         setConnected(false)
@@ -64,12 +67,16 @@ export default function App() {
   const hour = (now ?? new Date()).getHours()
   const greeting = hour >= 5 && hour < 12 ? 'greetingMorning' : hour >= 12 && hour < 18 ? 'greetingAfternoon' : 'greetingEvening'
 
+  const status = (
+    <div className={`status ${connected ? 'ok' : 'bad'}`} role="status" aria-label={t(connected ? 'connected' : 'disconnected')}>
+      {!connected && t('disconnected')}
+    </div>
+  )
+
   return (
     <>
-      {/* first, so the settings sheet paints over it */}
-      <div className={`status ${connected ? 'ok' : 'bad'}`} role="status" aria-label={t(connected ? 'connected' : 'disconnected')}>
-        {!connected && t('disconnected')}
-      </div>
+      {/* first, so the screens paint over it; Home shows it in its top bar instead */}
+      {screen !== 'Home' && status}
       {screen === 'Boot' && (
         <main className="boot">
           <div className="wordmark">PiLota</div>
@@ -85,28 +92,38 @@ export default function App() {
       )}
       {screen === 'Home' && (
         <main className="home">
-          <div className="face">
+          <header className="topbar">
+            <span className="date">{now && formatDate(now, settings.date_format)}</span>
             <Clock now={now} h24={settings.clock_24h} />
-            <p className="date">
-              {now?.toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' }) ?? ' '}
-            </p>
-            <Seconds now={now} />
-          </div>
-          <nav className="rail">
-            <button className="icon-button" aria-label={t('settings')} onClick={() => setSheetOpen(true)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
-                <circle cx="15" cy="7" r="2" />
-                <circle cx="9" cy="17" r="2" />
-              </svg>
-            </button>
-          </nav>
+            <span className="outside">
+              {status}
+              <span aria-label={t('outsideTemp')}>{temp === null ? '—°' : `${Math.round(temp)}°`.replace('-', '−')}</span>
+            </span>
+          </header>
+          <section className="stage" />
           <Settings
-            open={sheetOpen}
+            open={panelOpen}
             settings={settings}
             onChange={(s) => send({ type: 'SetSettings', settings: s })}
-            onClose={() => setSheetOpen(false)}
+            onClose={() => setPanelOpen(false)}
           />
+          <footer className="dock">
+            <button
+              className={`tile car ${panelOpen ? 'active' : ''}`}
+              aria-label={t('vehicle')}
+              aria-expanded={panelOpen}
+              onClick={() => setPanelOpen(!panelOpen)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 11l1.6-4.2A2 2 0 0 1 8.5 5.5h7a2 2 0 0 1 1.9 1.3L19 11" />
+                <path d="M3.5 11h17v5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z" />
+                <path d="M6 17v2M18 17v2" />
+                <circle cx="7.5" cy="14" r="1" />
+                <circle cx="16.5" cy="14" r="1" />
+              </svg>
+            </button>
+            <div className="apps" />
+          </footer>
         </main>
       )}
       {screen === 'Reverse' && (
@@ -119,7 +136,7 @@ export default function App() {
   )
 }
 
-/** Big numerals; the separator takes the accent, and each character is a span so Welcome can stagger them. */
+/** Numerals with the separator in the accent; each character is a span so Welcome can stagger them. */
 function Clock({ now, h24 }: { now: Date | null; h24: boolean }) {
   const parts = now
     ? new Intl.DateTimeFormat(lang, { hour: h24 ? '2-digit' : 'numeric', minute: '2-digit', hour12: !h24 }).formatToParts(now)
@@ -140,14 +157,11 @@ function Clock({ now, h24 }: { now: Date | null; h24: boolean }) {
   )
 }
 
-/** A hairline dial with 60 ticks, every fifth taller; the current second lights up in the accent. */
-function Seconds({ now }: { now: Date | null }) {
-  const s = now?.getSeconds() ?? -1
-  return (
-    <div className="dial" aria-hidden="true">
-      {Array.from({ length: 60 }, (_, i) => (
-        <span key={i} className={`${i % 5 ? '' : 'major'} ${i === s ? 'now' : ''}`} />
-      ))}
-    </div>
-  )
+const pad = (n: number) => String(n).padStart(2, '0')
+
+function formatDate(d: Date, f: DateFormat) {
+  const [dd, mm, yyyy] = [pad(d.getDate()), pad(d.getMonth() + 1), String(d.getFullYear())]
+  if (f === 'Mdy') return `${mm}/${dd}/${yyyy}`
+  if (f === 'Ymd') return `${yyyy}-${mm}-${dd}`
+  return `${dd}/${mm}/${yyyy}`
 }

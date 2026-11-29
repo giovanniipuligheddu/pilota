@@ -30,7 +30,7 @@ pub fn save(path: &Path, settings: &Settings) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::msg::Accent;
+    use crate::msg::{Accent, DateFormat};
 
     #[test]
     fn round_trip_and_bad_files() {
@@ -39,7 +39,7 @@ mod tests {
         let path = dir.join("settings.json");
 
         assert_eq!(load(&path), Settings::default()); // missing file
-        let custom = Settings { accent: Accent::Cobalt, clock_24h: false };
+        let custom = Settings { accent: Accent::Cobalt, clock_24h: false, date_format: DateFormat::Mdy };
         save(&path, &custom).unwrap();
         assert_eq!(load(&path), custom);
         fs::write(&path, "{ not json").unwrap();

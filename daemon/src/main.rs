@@ -20,6 +20,7 @@ const ADDR: &str = "127.0.0.1:8080";
 struct App {
     events: mpsc::Sender<Event>,
     screen: watch::Receiver<Screen>,
+    temp: watch::Receiver<Option<f32>>,
     settings: watch::Sender<Settings>,
     settings_file: PathBuf,
 }
@@ -35,7 +36,8 @@ async fn main() {
     let (events, events_rx) = mpsc::channel(64);
     let (screen_tx, screen) = watch::channel(Screen::Boot);
     tokio::spawn(run_machine(events_rx, screen_tx));
-    read_simulated_inputs(events.clone());
+    let (temp_tx, temp) = watch::channel(None);
+    read_simulated_inputs(events.clone(), temp_tx);
 
     let dir = data_dir();
     if let Err(e) = std::fs::create_dir_all(&dir) {
@@ -47,7 +49,7 @@ async fn main() {
     let app = Router::new()
         .route("/ws", get(ws))
         .fallback_service(ServeDir::new(UI_DIR))
-        .with_state(App { events, screen, settings, settings_file });
+        .with_state(App { events, screen, temp, settings, settings_file });
 
     let listener = tokio::net::TcpListener::bind(ADDR)
         .await
@@ -78,12 +80,26 @@ async fn run_machine(mut events: mpsc::Receiver<Event>, screen: watch::Sender<Sc
     }
 }
 
-// shortcut: stdin stands in for GPIO, replace when the wiring exists
-fn read_simulated_inputs(events: mpsc::Sender<Event>) {
+// shortcut: stdin stands in for GPIO and the outside sensor; replace when the wiring and sensor exist
+fn read_simulated_inputs(events: mpsc::Sender<Event>, temp: watch::Sender<Option<f32>>) {
     std::thread::spawn(move || {
-        println!("simulate by typing: door | ign on | ign off | rev on | rev off");
+        println!("simulate by typing: door | ign on | ign off | rev on | rev off | temp <°C> | temp off");
         for line in std::io::stdin().lines().map_while(Result::ok) {
-            let ev = match line.trim() {
+            let line = line.trim();
+            if let Some(value) = line.strip_prefix("temp ") {
+                match value.trim() {
+                    "off" => temp.send_replace(None),
+                    v => match v.parse::<f32>() {
+                        Ok(c) if c.is_finite() => temp.send_replace(Some(c)),
+                        _ => {
+                            println!("not a temperature: {v:?}");
+                            continue;
+                        }
+                    },
+                };
+                continue;
+            }
+            let ev = match line {
                 "door" => Event::DoorOpened,
                 "ign on" => Event::IgnitionOn,
                 "ign off" => Event::IgnitionOff,
@@ -111,6 +127,7 @@ async fn client(mut socket: WebSocket, mut app: App) {
     let mut clock = tokio::time::interval(Duration::from_secs(1));
     let mut settings = app.settings.subscribe();
     app.screen.mark_changed(); // so the current screen goes out right away
+    app.temp.mark_changed();
     settings.mark_changed();
     loop {
         let msg = tokio::select! {
@@ -121,7 +138,9 @@ async fn client(mut socket: WebSocket, mut app: App) {
                 }
                 ServerMsg::Screen { screen: *app.screen.borrow_and_update() }
             }
-            _ = settings.changed() => ServerMsg::Settings { settings: *settings.borrow_and_update() },
+            // `Ok` only: once the simulator's stdin closes the sender is gone, and the branch must go quiet
+            Ok(()) = app.temp.changed() => ServerMsg::OutsideTemp { celsius: *app.temp.borrow_and_update() },
+            Ok(()) = settings.changed() => ServerMsg::Settings { settings: *settings.borrow_and_update() },
             incoming = socket.recv() => match incoming {
                 Some(Ok(Message::Text(text))) => {
                     // malformed messages from the UI are ignored
