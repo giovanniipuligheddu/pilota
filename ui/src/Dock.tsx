@@ -8,6 +8,8 @@ export type Popup = 'settings' | 'volume' | AppId
 
 type Props = {
   popup: Popup | null
+  reverse: boolean
+  overCamera: boolean
   toggle: (p: Popup) => void
   close: () => void
   volume: number
@@ -17,10 +19,11 @@ type Props = {
 const clamp = (n: number) => Math.min(100, Math.max(0, n))
 
 /** The footer: car (settings) on the left, apps in the centre, volume on the right; plus their panels. */
-export default function Dock({ popup, toggle, close, volume, setVolume }: Props) {
-  // keep the last app's name while its panel slides away
+export default function Dock({ popup, reverse, overCamera, toggle, close, volume, setVolume }: Props) {
+  // keep the last app's name while its panel slides away; the camera has its own panel
   const lastApp = useRef<AppId>('music')
-  if (popup && (APPS as readonly string[]).includes(popup)) lastApp.current = popup as AppId
+  if (popup && popup !== 'camera' && (APPS as readonly string[]).includes(popup)) lastApp.current = popup as AppId
+  const camera = popup === 'camera' || reverse
   const app = lastApp.current
 
   return (
@@ -29,6 +32,12 @@ export default function Dock({ popup, toggle, close, volume, setVolume }: Props)
         <p className="panel-note">{t('comingSoon')}</p>
       </Panel>
       <VolumePanel open={popup === 'volume'} volume={volume} setVolume={setVolume} onClose={close} />
+      {/* last, so it paints over the panels open before reverse; in reverse it cannot be pulled down */}
+      <Panel open={camera} className={`camera-panel ${overCamera ? 'under' : ''}`} title={null} fixed={reverse} onClose={close}>
+        <div className="camera-feed">
+          <p>{t('rearCamera')}</p>
+        </div>
+      </Panel>
 
       <footer className="dock">
         <button
@@ -52,7 +61,7 @@ export default function Dock({ popup, toggle, close, volume, setVolume }: Props)
 
         <nav className="apps">
           {APPS.map((a) => (
-            <IconButton key={a} label={t(a)} active={popup === a} onClick={() => toggle(a)}>
+            <IconButton key={a} label={t(a)} active={a === 'camera' ? camera : a === 'navigation' ? !popup && !camera : popup === a} onClick={() => toggle(a)}>
               {APP_ICONS[a]}
             </IconButton>
           ))}

@@ -30,15 +30,17 @@ The daemon owns the state (`daemon/src/state.rs`); the UI shows it and reports t
 BOOT ──door opens──▶ WELCOME ──touch / 10 s / ignition ON──▶ HOME
   └──────────────── ignition ON ────────────────────────────────▲
 
-REVERSE: shown on top of any state while reverse is engaged.
+REVERSE: from any state goes to HOME and keeps the camera up while reverse is engaged.
 ```
 
 - **BOOT**: the Pi woke because the car was unlocked; nobody has opened a door yet.
 - **WELCOME**: a door opened. Ends on a touch, after 10 s, or when ignition comes on.
 - **HOME**: the normal screen. Never goes back to WELCOME.
-- **REVERSE** is an overlay: the chain above keeps running underneath. Leaving reverse returns
-  to wherever the chain is now (e.g. if ignition came on or WELCOME timed out while reversing,
-  it returns to HOME). Touches on the camera view are ignored.
+- **REVERSE** never switches screen: it is HOME with the camera popup forced up, over the whole
+  stage and above the popups already open, and it cannot be pulled down. The footer still works: a popup
+  opened during reverse goes over the camera (closing it shows the camera again). Engaged from BOOT/WELCOME it moves to HOME (reversing means
+  the car is running). On release the camera goes down, unless it was already open, and the
+  popups underneath are exactly as they were.
 - **Idle shutdown**: ignition off and no input for 5 minutes → clean shutdown. Any input resets
   the timer; ignition ON stops it.
 
@@ -54,7 +56,7 @@ REVERSE: shown on top of any state while reverse is engaged.
 | Screen | Resolution-independent layout; smallest target 1024×600 | End users pick their own screen; production panel is 1024×720 |
 | Storage | NVMe primary, microSD supported | NVMe is faster and sturdier; microSD keeps the entry cost low |
 | Filesystem | Read-only root + writable `/data` partition from v0.1 | Power is cut without warning; microSD corrupts easily |
-| Look | Geist, true black, hairlines, one accent the user picks (saved in `/data/settings.json`); Reverse is always amber | Calm at night, reads as an instrument; reverse must look the same every time |
+| Look | Geist, true black, hairlines, one accent the user picks (saved in `/data/settings.json`), Ice by default | Calm at night, reads as an instrument |
 | Languages | English + Italian from v0.1, text in translation files | Retrofitting translations touches every screen |
 | Development | On a PC with simulated hardware; Rust cross-checked for arm64 | Fast iteration without the car |
 | Install | Script on Raspberry Pi OS Lite; flashable image at v1.0 | Script is quick to change while things move |

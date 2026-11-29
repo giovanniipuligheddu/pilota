@@ -9,7 +9,7 @@ import Dock, { type Popup } from './Dock'
 import Settings from './Settings'
 
 // what the UI shows until the daemon sends the saved settings
-const DEFAULTS: Prefs = { accent: 'Amber', clock_24h: true, date_format: 'Dmy' }
+const DEFAULTS: Prefs = { accent: 'Ice', clock_24h: true, date_format: 'Dmy' }
 
 export default function App() {
   const [connected, setConnected] = useState(false)
@@ -19,6 +19,7 @@ export default function App() {
   const [temp, setTemp] = useState<number | null>(null)
   const [volume, setVolume] = useState(0)
   const [popup, setPopup] = useState<Popup | null>(null)
+  const [overCamera, setOverCamera] = useState(false) // a popup was opened during reverse
   const socket = useRef<WebSocket | null>(null)
 
   const send = (msg: ClientMsg) => {
@@ -70,6 +71,20 @@ export default function App() {
   const hour = (now ?? new Date()).getHours()
   const greeting = hour >= 5 && hour < 12 ? 'greetingMorning' : hour >= 12 && hour < 18 ? 'greetingAfternoon' : 'greetingEvening'
 
+  const reverse = screen === 'Reverse'
+  const home = screen === 'Home' || reverse // reverse shows the camera over Home, never its own screen
+  if (!reverse && overCamera) setOverCamera(false) // each reverse starts with the camera on top
+
+  // one popup at a time: tapping its icon again closes it, another icon swaps it.
+  // In reverse the camera stays up; a popup opened meanwhile goes over it.
+  const toggle = (p: Popup) => {
+    if (p === 'navigation') return setPopup(null) // the map is always behind: this just uncovers it
+    if (reverse && p === 'camera') return
+    const hidden = reverse && !overCamera // what's open sits under the camera: a tap brings it up
+    if (reverse) setOverCamera(true)
+    setPopup(popup === p && !hidden ? null : p)
+  }
+
   const status = (
     <div className={`status ${connected ? 'ok' : 'bad'}`} role="status" aria-label={t(connected ? 'connected' : 'disconnected')}>
       {!connected && t('disconnected')}
@@ -79,7 +94,7 @@ export default function App() {
   return (
     <>
       {/* first, so the screens paint over it; Home shows it in its top bar instead */}
-      {screen !== 'Home' && status}
+      {!home && status}
       {screen === 'Boot' && (
         <main className="boot">
           <div className="wordmark">PiLota</div>
@@ -93,7 +108,7 @@ export default function App() {
           <p className="hint">{t('tapToContinue')}</p>
         </main>
       )}
-      {screen === 'Home' && (
+      {home && (
         <main className="home">
           <header className="topbar">
             <span className="date">{now && formatDate(now, settings.date_format)}</span>
@@ -103,27 +118,29 @@ export default function App() {
               <span aria-label={t('outsideTemp')}>{temp === null ? '—°' : `${Math.round(temp)}°`.replace('-', '−')}</span>
             </span>
           </header>
-          <section className="stage" />
+          <section className="stage">
+            {/* shortcut: a CSS placeholder for the map, until MapLibre with offline tiles lands */}
+            <div className="map" aria-hidden="true">
+              <svg className="you" viewBox="0 0 24 24">
+                <path d="M12 3l7 18-7-4-7 4z" />
+              </svg>
+            </div>
+          </section>
           <Settings
             open={popup === 'settings'}
             settings={settings}
             onChange={(s) => send({ type: 'SetSettings', settings: s })}
             onClose={() => setPopup(null)}
           />
-          {/* one popup at a time: tapping its icon again closes it, another icon swaps it */}
           <Dock
             popup={popup}
-            toggle={(p) => setPopup(popup === p ? null : p)}
+            reverse={reverse}
+            overCamera={overCamera}
+            toggle={toggle}
             close={() => setPopup(null)}
             volume={volume}
             setVolume={(level) => send({ type: 'SetVolume', level })}
           />
-        </main>
-      )}
-      {screen === 'Reverse' && (
-        <main className="reverse">
-          <div className="gear">R</div>
-          <p>{t('rearCamera')}</p>
         </main>
       )}
     </>

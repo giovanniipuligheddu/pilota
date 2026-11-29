@@ -10,7 +10,6 @@
   --fg-2: rgb(236 235 231 / 0.6);
   --fg-3: rgb(236 235 231 / 0.32);
   --hair: rgb(236 235 231 / 0.12);
-  --reverse: #f5a524; /* fixed: reverse must always look the same, whatever the accent */
 
   --sans: 'Geist Variable', system-ui, sans-serif;
 
@@ -18,7 +17,7 @@
   --touch: max(9vmin, 56px);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  --accent: #f2a93b;
+  --accent: #c9dbe6; /* Ice, the default */
   font-family: var(--sans);
   background: var(--bg);
   color: var(--fg);
@@ -389,6 +388,9 @@ button {
   background: var(--fg-3);
 }
 
+.panel.fixed .grab { cursor: default; }
+.panel.fixed .handle { visibility: hidden; } /* keeps its space so the title doesn't jump */
+
 .panel h2 {
   font-size: max(3.4vmin, 19px);
   font-weight: 500;
@@ -512,30 +514,46 @@ button {
   color: var(--accent);
 }
 
-/* ---------- reverse ---------- */
+/* ---------- stage: map ---------- */
 
-.reverse {
-  gap: 2vmin;
-  animation-duration: 150ms; /* reverse must appear at once */
+.stage {
+  position: relative;
+  overflow: hidden;
 }
 
-/* stand-in frame for the camera feed */
-.reverse::before {
-  content: '';
+/* stand-in for the map: a faint dot grid */
+.map {
   position: absolute;
-  inset: var(--pad);
-  border: 1px solid rgb(245 165 36 / 0.35);
-  border-radius: 1.2vmin;
+  inset: 0;
+  background: radial-gradient(circle, var(--hair) 1px, transparent 1.5px) 0 0 / max(4vmin, 24px) max(4vmin, 24px);
 }
 
-.gear {
-  font-size: 30vmin;
-  font-weight: 250;
-  line-height: 1;
-  color: var(--reverse);
+/* the car's position, below centre so more of the road ahead is visible */
+.map .you {
+  position: absolute;
+  left: 50%;
+  top: 58%;
+  width: max(5vmin, 28px);
+  translate: -50% -50%;
+  fill: var(--accent);
 }
 
-.reverse p {
+/* ---------- camera (also forced up while reversing) ---------- */
+
+/* the whole stage, with the panels' usual gap */
+.camera-panel {
+  left: var(--pad);
+  right: var(--pad);
+  height: calc(100% - var(--bar) - var(--dock) - var(--gap) * 2);
+}
+
+.camera-panel.under { z-index: 0; } /* a popup opened during reverse goes over it */
+
+/* stand-in for the camera feed */
+.camera-feed {
+  flex: 1;
+  display: grid;
+  place-items: center;
   font-size: max(3vmin, 16px);
   color: var(--fg-2);
 }

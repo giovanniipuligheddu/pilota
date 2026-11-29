@@ -1,4 +1,4 @@
-//! System state: BOOT → WELCOME → HOME, with REVERSE shown on top whenever reverse is engaged.
+//! System state: BOOT → WELCOME → HOME. REVERSE jumps to HOME and shows the camera on top until released.
 //! Pure logic: time is passed in, so tests run instantly.
 
 use crate::msg::Screen;
@@ -57,10 +57,12 @@ impl Machine {
                 self.base = Screen::Home;
             }
             Event::IgnitionOff => self.ignition = false,
-            Event::ReverseOn => self.reverse = true,
+            // the camera shows over Home; reversing means the car is running, so Boot/Welcome are over
+            Event::ReverseOn => {
+                self.reverse = true;
+                self.base = Screen::Home;
+            }
             Event::ReverseOff => self.reverse = false,
-            // a tap on the camera view must not dismiss what's underneath
-            Event::Touch if self.reverse => {}
             Event::Touch if self.base == Screen::Welcome => self.base = Screen::Home,
             Event::Touch => {}
         }
@@ -134,38 +136,20 @@ mod tests {
     }
 
     #[test]
-    fn reverse_returns_to_previous_screen() {
+    fn reverse_from_any_screen_ends_in_home() {
         let t = Instant::now();
-        let mut m = Machine::new(t);
-        for expected in [Screen::Boot, Screen::Welcome, Screen::Home] {
+        let in_welcome = welcome().0;
+        let mut in_home = welcome().0;
+        in_home.on(Touch, t);
+        for mut m in [Machine::new(t), in_welcome, in_home] {
             m.on(ReverseOn, t);
             assert_eq!(m.screen(), Screen::Reverse);
-            m.on(ReverseOff, t);
-            assert_eq!(m.screen(), expected);
-            m.on(if expected == Screen::Boot { DoorOpened } else { Touch }, t);
+            m.on(Touch, t + S);
+            m.tick(t + 20 * S);
+            assert_eq!(m.screen(), Screen::Reverse, "touches and timers don't leave reverse");
+            m.on(ReverseOff, t + 20 * S);
+            assert_eq!(m.screen(), Screen::Home);
         }
-    }
-
-    #[test]
-    fn chain_keeps_running_under_reverse() {
-        let (mut m, t) = welcome();
-        m.on(ReverseOn, t);
-        m.on(Touch, t + S);
-        m.tick(t + 2 * S);
-        m.on(ReverseOff, t + 2 * S);
-        assert_eq!(m.screen(), Screen::Welcome, "touch on camera view is ignored");
-
-        m.on(ReverseOn, t + 3 * S);
-        m.tick(t + 11 * S);
-        assert_eq!(m.screen(), Screen::Reverse);
-        m.on(ReverseOff, t + 11 * S);
-        assert_eq!(m.screen(), Screen::Home, "welcome timed out while reversing");
-
-        let (mut m, t) = welcome();
-        m.on(ReverseOn, t);
-        m.on(IgnitionOn, t + S);
-        m.on(ReverseOff, t + 2 * S);
-        assert_eq!(m.screen(), Screen::Home, "car started while reversing");
     }
 
     #[test]

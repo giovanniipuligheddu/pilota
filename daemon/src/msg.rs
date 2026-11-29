@@ -17,8 +17,8 @@ pub enum Screen {
 #[derive(Serialize, Deserialize, TS, Debug, Clone, Copy, PartialEq, Default)]
 #[ts(export)]
 pub enum Accent {
-    #[default]
     Amber,
+    #[default]
     Ice,
     Red,
     Sage,
@@ -48,7 +48,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { accent: Accent::Amber, clock_24h: true, date_format: DateFormat::Dmy }
+        Settings { accent: Accent::Ice, clock_24h: true, date_format: DateFormat::Dmy }
     }
 }
 

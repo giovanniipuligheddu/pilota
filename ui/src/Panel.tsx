@@ -4,23 +4,25 @@ type Props = {
   open: boolean
   className: string
   title: string | null
+  /** no handle and no pull-down: the panel stays up */
+  fixed?: boolean
   onClose: () => void
   children: ReactNode
 }
 
 /** A floating panel that rises from the dock and closes when pulled down by its handle. */
-export default function Panel({ open, className, title, onClose, children }: Props) {
+export default function Panel({ open, className, title, fixed, onClose, children }: Props) {
   const id = useId()
   const swipe = useSwipeDown(onClose)
   return (
     <section
-      className={`panel ${className} ${open ? 'open' : ''}`}
+      className={`panel ${className} ${open ? 'open' : ''} ${fixed ? 'fixed' : ''}`}
       inert={!open}
       aria-labelledby={title ? id : undefined}
       ref={swipe.ref}
       {...swipe.handlers}
     >
-      <div className="grab" {...swipe.grab}>
+      <div className="grab" {...(!fixed && swipe.grab)}>
         <span className="handle" />
         {title && <h2 id={id}>{title}</h2>}
       </div>
