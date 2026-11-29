@@ -31,5 +31,13 @@
   "dateFormat": "Formato data",
   "dateDmy": "gg/mm/aaaa",
   "dateMdy": "mm/gg/aaaa",
-  "dateYmd": "aaaa-mm-gg"
+  "dateYmd": "aaaa-mm-gg",
+  "music": "Musica",
+  "phone": "Telefono",
+  "navigation": "Navigatore",
+  "camera": "Telecamera",
+  "more": "Altro",
+  "volume": "Volume",
+  "volumeDown": "Abbassa volume",
+  "volumeUp": "Alza volume"
 }

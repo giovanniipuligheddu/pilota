@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { Accent } from './bindings/Accent'
 import type { DateFormat } from './bindings/DateFormat'
 import type { Settings as Prefs } from './bindings/Settings'
 import { t, type Key } from './i18n'
+import Panel from './Panel'
 
 const ACCENTS: Accent[] = ['Amber', 'Ice', 'Red', 'Sage', 'Cobalt']
 const DATE_FORMATS: DateFormat[] = ['Dmy', 'Mdy', 'Ymd']
@@ -36,22 +37,9 @@ export default function Settings({ open, settings, onChange, onClose }: Props) {
   }, [open])
   const detailOpen = open && selected !== null
 
-  const list = useSwipeDown(onClose)
-  const detail = useSwipeDown(() => setSelected(null))
-
   return (
     <>
-      <section
-        className={`panel list-panel ${open ? 'open' : ''}`}
-        inert={!open}
-        aria-labelledby="settings-title"
-        ref={list.ref}
-        {...list.handlers}
-      >
-        <div className="grab" {...list.grab}>
-          <span className="handle" />
-          <h2 id="settings-title">{t('settings')}</h2>
-        </div>
+      <Panel open={open} className="list-panel" title={t('settings')} onClose={onClose}>
         <ul className="categories">
           {CATEGORIES.map((c) => (
             <li key={c.id}>
@@ -72,19 +60,9 @@ export default function Settings({ open, settings, onChange, onClose }: Props) {
             </li>
           ))}
         </ul>
-      </section>
+      </Panel>
 
-      <section
-        className={`panel detail-panel ${detailOpen ? 'open' : ''}`}
-        inert={!detailOpen}
-        aria-labelledby="detail-title"
-        ref={detail.ref}
-        {...detail.handlers}
-      >
-        <div className="grab" {...detail.grab}>
-          <span className="handle" />
-          <h2 id="detail-title">{selected && t(selected)}</h2>
-        </div>
+      <Panel open={detailOpen} className="detail-panel" title={selected && t(selected)} onClose={() => setSelected(null)}>
         <div className="detail-body" key={selected ?? ''}>
           {selected === 'display' && (
             <Field label={t('accent')}>
@@ -128,7 +106,7 @@ export default function Settings({ open, settings, onChange, onClose }: Props) {
             </>
           )}
         </div>
-      </section>
+      </Panel>
     </>
   )
 }
@@ -158,45 +136,4 @@ function Segmented<T>(props: {
       ))}
     </div>
   )
-}
-
-/**
- * Pull a panel down to close it. The grab area (handle + title) starts the drag; the panel follows
- * the finger, and on release it closes if pulled past a quarter of its height or flicked down.
- */
-function useSwipeDown(onClose: () => void) {
-  const ref = useRef<HTMLElement>(null)
-  const drag = useRef<{ id: number; y0: number; t0: number; dy: number } | null>(null)
-
-  const end = (e: PointerEvent) => {
-    const d = drag.current
-    const el = ref.current
-    if (!d || !el || d.id !== e.pointerId) return
-    drag.current = null
-    el.style.transition = ''
-    el.style.transform = '' // the CSS transition then springs it back, or carries it away if closing
-    const speed = d.dy / Math.max(1, e.timeStamp - d.t0) // px per ms
-    if (d.dy > el.offsetHeight * 0.25 || (d.dy > 24 && speed > 0.5)) onClose()
-  }
-
-  return {
-    ref,
-    grab: {
-      onPointerDown: (e: PointerEvent) => {
-        drag.current = { id: e.pointerId, y0: e.clientY, t0: e.timeStamp, dy: 0 }
-        ref.current?.setPointerCapture(e.pointerId)
-        if (ref.current) ref.current.style.transition = 'none'
-      },
-    },
-    handlers: {
-      onPointerMove: (e: PointerEvent) => {
-        const d = drag.current
-        if (!d || d.id !== e.pointerId || !ref.current) return
-        d.dy = Math.max(0, e.clientY - d.y0)
-        ref.current.style.transform = `translateY(${d.dy}px)`
-      },
-      onPointerUp: end,
-      onPointerCancel: end,
-    },
-  }
 }

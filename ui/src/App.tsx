@@ -5,6 +5,7 @@ import type { Screen } from './bindings/Screen'
 import type { ServerMsg } from './bindings/ServerMsg'
 import type { Settings as Prefs } from './bindings/Settings'
 import { lang, t } from './i18n'
+import Dock, { type Popup } from './Dock'
 import Settings from './Settings'
 
 // what the UI shows until the daemon sends the saved settings
@@ -16,7 +17,8 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>('Boot')
   const [settings, setSettings] = useState<Prefs>(DEFAULTS)
   const [temp, setTemp] = useState<number | null>(null)
-  const [panelOpen, setPanelOpen] = useState(false)
+  const [volume, setVolume] = useState(0)
+  const [popup, setPopup] = useState<Popup | null>(null)
   const socket = useRef<WebSocket | null>(null)
 
   const send = (msg: ClientMsg) => {
@@ -37,6 +39,7 @@ export default function App() {
         if (msg.type === 'Screen') setScreen(msg.screen)
         if (msg.type === 'Settings') setSettings(msg.settings)
         if (msg.type === 'OutsideTemp') setTemp(msg.celsius)
+        if (msg.type === 'Volume') setVolume(msg.level)
       }
       ws.onclose = () => {
         setConnected(false)
@@ -102,30 +105,19 @@ export default function App() {
           </header>
           <section className="stage" />
           <Settings
-            open={panelOpen}
+            open={popup === 'settings'}
             settings={settings}
             onChange={(s) => send({ type: 'SetSettings', settings: s })}
-            onClose={() => setPanelOpen(false)}
+            onClose={() => setPopup(null)}
           />
-          <footer className="dock">
-            <button
-              className={`car ${panelOpen ? 'active' : ''}`}
-              aria-label={t('vehicle')}
-              aria-expanded={panelOpen}
-              onClick={() => setPanelOpen(!panelOpen)}
-            >
-              {/* the car seen from above, nose to the right */}
-              <svg viewBox="0 0 64 28" aria-hidden="true">
-                <path className="body" d="M10 3H46C56 3 62 8 62 14S56 25 46 25H10C5 25 2.5 21 2.5 14S5 3 10 3Z" />
-                <path className="body" d="M35.5 3.2l2.4-1.8h1.8l-.8 1.8ZM35.5 24.8l2.4 1.8h1.8l-.8-1.8Z" />
-                <path className="glass" d="M37 6C41 7 43 10 43.5 14S41 21 37 22L34 19.5C35 17.5 35.5 16 35.5 14S35 10.5 34 8.5Z" />
-                <path className="glass" d="M15 7L18 8.5C17.3 10.5 17 12 17 14S17.3 17.5 18 19.5L15 21C13.5 19 13 17 13 14S13.5 9 15 7Z" />
-                <path className="glass" d="M19.5 6.4H32.4L33.4 8C29 7.6 23 7.6 19 8.2ZM19.5 21.6H32.4L33.4 20C29 20.4 23 20.4 19 19.8Z" />
-                <path className="lights" d="M55 6.2C58 7.6 60 9.4 60.8 11M55 21.8C58 20.4 60 18.6 60.8 17" />
-              </svg>
-            </button>
-            <div className="apps" />
-          </footer>
+          {/* one popup at a time: tapping its icon again closes it, another icon swaps it */}
+          <Dock
+            popup={popup}
+            toggle={(p) => setPopup(popup === p ? null : p)}
+            close={() => setPopup(null)}
+            volume={volume}
+            setVolume={(level) => send({ type: 'SetVolume', level })}
+          />
         </main>
       )}
       {screen === 'Reverse' && (

@@ -5,4 +5,4 @@ import type { Settings } from "./Settings";
 /**
  * Daemon → UI. Serialized as `{"type": "<Variant>", ...fields}`.
  */
-export type ServerMsg = { "type": "Clock", unix_ms: number, } | { "type": "Screen", screen: Screen, } | { "type": "Settings", settings: Settings, } | { "type": "OutsideTemp", celsius: number | null, };
+export type ServerMsg = { "type": "Clock", unix_ms: number, } | { "type": "Screen", screen: Screen, } | { "type": "Settings", settings: Settings, } | { "type": "OutsideTemp", celsius: number | null, } | { "type": "Volume", level: number, };

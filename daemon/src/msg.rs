@@ -72,6 +72,10 @@ pub enum ServerMsg {
     OutsideTemp {
         celsius: Option<f32>,
     },
+    /// Audio volume, 0–100.
+    Volume {
+        level: u8,
+    },
 }
 
 /// UI → daemon.
@@ -81,6 +85,7 @@ pub enum ServerMsg {
 pub enum ClientMsg {
     Touch,
     SetSettings { settings: Settings },
+    SetVolume { level: u8 },
 }
 
 #[cfg(test)]
@@ -101,6 +106,10 @@ mod tests {
         assert_eq!(msg, ClientMsg::SetSettings { settings });
         let json = serde_json::to_string(&ServerMsg::OutsideTemp { celsius: None }).unwrap();
         assert_eq!(json, r#"{"type":"OutsideTemp","celsius":null}"#);
+        let msg: ClientMsg = serde_json::from_str(r#"{"type":"SetVolume","level":42}"#).unwrap();
+        assert_eq!(msg, ClientMsg::SetVolume { level: 42 });
+        // out of u8 range is rejected rather than wrapped
+        assert!(serde_json::from_str::<ClientMsg>(r#"{"type":"SetVolume","level":300}"#).is_err());
     }
 
     #[test]

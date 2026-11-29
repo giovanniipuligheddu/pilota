@@ -21,6 +21,8 @@ struct App {
     events: mpsc::Sender<Event>,
     screen: watch::Receiver<Screen>,
     temp: watch::Receiver<Option<f32>>,
+    // shortcut: volume lives in memory only; hand it to PipeWire when the audio module lands
+    volume: watch::Sender<u8>,
     settings: watch::Sender<Settings>,
     settings_file: PathBuf,
 }
@@ -45,11 +47,12 @@ async fn main() {
     }
     let settings_file = dir.join("settings.json");
     let (settings, _) = watch::channel(settings::load(&settings_file));
+    let (volume, _) = watch::channel(30u8);
 
     let app = Router::new()
         .route("/ws", get(ws))
         .fallback_service(ServeDir::new(UI_DIR))
-        .with_state(App { events, screen, temp, settings, settings_file });
+        .with_state(App { events, screen, temp, volume, settings, settings_file });
 
     let listener = tokio::net::TcpListener::bind(ADDR)
         .await
@@ -126,6 +129,8 @@ async fn ws(upgrade: WebSocketUpgrade, State(app): State<App>) -> Response {
 async fn client(mut socket: WebSocket, mut app: App) {
     let mut clock = tokio::time::interval(Duration::from_secs(1));
     let mut settings = app.settings.subscribe();
+    let mut volume = app.volume.subscribe();
+    volume.mark_changed();
     app.screen.mark_changed(); // so the current screen goes out right away
     app.temp.mark_changed();
     settings.mark_changed();
@@ -140,6 +145,7 @@ async fn client(mut socket: WebSocket, mut app: App) {
             }
             // `Ok` only: once the simulator's stdin closes the sender is gone, and the branch must go quiet
             Ok(()) = app.temp.changed() => ServerMsg::OutsideTemp { celsius: *app.temp.borrow_and_update() },
+            Ok(()) = volume.changed() => ServerMsg::Volume { level: *volume.borrow_and_update() },
             Ok(()) = settings.changed() => ServerMsg::Settings { settings: *settings.borrow_and_update() },
             incoming = socket.recv() => match incoming {
                 Some(Ok(Message::Text(text))) => {
@@ -149,6 +155,9 @@ async fn client(mut socket: WebSocket, mut app: App) {
                             let _ = app.events.send(Event::Touch).await;
                         }
                         Ok(ClientMsg::SetSettings { settings: new }) => save_settings(&app, new).await,
+                        Ok(ClientMsg::SetVolume { level }) => {
+                            app.volume.send_replace(level.min(100));
+                        }
                         Err(_) => {}
                     }
                     continue;

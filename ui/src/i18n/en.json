@@ -31,5 +31,13 @@
   "dateFormat": "Date format",
   "dateDmy": "dd/mm/yyyy",
   "dateMdy": "mm/dd/yyyy",
-  "dateYmd": "yyyy-mm-dd"
+  "dateYmd": "yyyy-mm-dd",
+  "music": "Music",
+  "phone": "Phone",
+  "navigation": "Navigation",
+  "camera": "Camera",
+  "more": "More",
+  "volume": "Volume",
+  "volumeDown": "Volume down",
+  "volumeUp": "Volume up"
 }
