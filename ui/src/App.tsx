@@ -109,17 +109,19 @@ export default function App() {
           />
           <footer className="dock">
             <button
-              className={`tile car ${panelOpen ? 'active' : ''}`}
+              className={`car ${panelOpen ? 'active' : ''}`}
               aria-label={t('vehicle')}
               aria-expanded={panelOpen}
               onClick={() => setPanelOpen(!panelOpen)}
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M5 11l1.6-4.2A2 2 0 0 1 8.5 5.5h7a2 2 0 0 1 1.9 1.3L19 11" />
-                <path d="M3.5 11h17v5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z" />
-                <path d="M6 17v2M18 17v2" />
-                <circle cx="7.5" cy="14" r="1" />
-                <circle cx="16.5" cy="14" r="1" />
+              {/* the car seen from above, nose to the right */}
+              <svg viewBox="0 0 64 28" aria-hidden="true">
+                <path className="body" d="M10 3H46C56 3 62 8 62 14S56 25 46 25H10C5 25 2.5 21 2.5 14S5 3 10 3Z" />
+                <path className="body" d="M35.5 3.2l2.4-1.8h1.8l-.8 1.8ZM35.5 24.8l2.4 1.8h1.8l-.8-1.8Z" />
+                <path className="glass" d="M37 6C41 7 43 10 43.5 14S41 21 37 22L34 19.5C35 17.5 35.5 16 35.5 14S35 10.5 34 8.5Z" />
+                <path className="glass" d="M15 7L18 8.5C17.3 10.5 17 12 17 14S17.3 17.5 18 19.5L15 21C13.5 19 13 17 13 14S13.5 9 15 7Z" />
+                <path className="glass" d="M19.5 6.4H32.4L33.4 8C29 7.6 23 7.6 19 8.2ZM19.5 21.6H32.4L33.4 20C29 20.4 23 20.4 19 19.8Z" />
+                <path className="lights" d="M55 6.2C58 7.6 60 9.4 60.8 11M55 21.8C58 20.4 60 18.6 60.8 17" />
               </svg>
             </button>
             <div className="apps" />

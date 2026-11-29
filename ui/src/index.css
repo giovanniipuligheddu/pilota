@@ -140,7 +140,7 @@ button {
 
 .home {
   --bar: max(6vmin, 36px); /* just the height of one line of text */
-  --dock: calc(var(--touch) + var(--pad) * 2);
+  --dock: max(7vmin, 40px); /* exactly the car's height */
   display: grid;
   grid-template-rows: var(--bar) 1fr var(--dock);
   place-content: stretch;
@@ -187,31 +187,35 @@ button {
 
 .dock .apps { flex: 1; }
 
-/* an app tile; the car tile opens settings */
-.tile {
-  display: grid;
-  place-items: center;
-  width: calc(var(--touch) * 1.15);
-  height: var(--touch);
-  border-radius: 1.6vmin;
-  border: 1px solid var(--hair);
-  transition: border-color 200ms, background 200ms;
+/* the car opens settings: a top-view silhouette, no frame */
+.car {
+  height: 100%;
+  aspect-ratio: 64 / 28;
+  transition: opacity 150ms;
 }
 
-.tile:active { background: var(--hair); }
+.car:active { opacity: 0.6; }
 
-.tile svg {
-  width: 46%;
+.car svg {
+  display: block;
+  height: 100%;
+}
+
+.car .body {
+  fill: var(--fg-2);
+  transition: fill 250ms;
+}
+
+.car.active .body { fill: var(--accent); }
+
+.car .glass { fill: var(--bg); }
+
+.car .lights {
   fill: none;
-  stroke: var(--fg-2);
-  stroke-width: 1.4;
+  stroke: var(--bg);
+  stroke-width: 1;
   stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: stroke 200ms;
 }
-
-.tile.active { border-color: var(--accent); }
-.tile.active svg { stroke: var(--accent); }
 
 /* ---------- settings panels ---------- */
 
