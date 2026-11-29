@@ -1,11 +1,13 @@
+mod gps;
 mod msg;
 mod settings;
 mod state;
+mod tomtom;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
 use axum::{response::Response, routing::get, Router};
-use msg::{ClientMsg, Screen, ServerMsg, Settings};
+use msg::{ClientMsg, Position, Screen, ServerMsg, Settings};
 use state::{Event, Machine};
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -25,6 +27,9 @@ struct App {
     volume: watch::Sender<u8>,
     settings: watch::Sender<Settings>,
     settings_file: PathBuf,
+    position: watch::Receiver<Position>,
+    map_key: watch::Sender<Option<String>>,
+    key_file: PathBuf,
 }
 
 /// Where settings live: `PILOTA_DATA`, else `/data` on the car and `daemon/data` during development.
@@ -35,12 +40,6 @@ fn data_dir() -> PathBuf {
 
 #[tokio::main]
 async fn main() {
-    let (events, events_rx) = mpsc::channel(64);
-    let (screen_tx, screen) = watch::channel(Screen::Boot);
-    tokio::spawn(run_machine(events_rx, screen_tx));
-    let (temp_tx, temp) = watch::channel(None);
-    read_simulated_inputs(events.clone(), temp_tx);
-
     let dir = data_dir();
     if let Err(e) = std::fs::create_dir_all(&dir) {
         println!("cannot create data dir {}: {e}", dir.display());
@@ -48,11 +47,25 @@ async fn main() {
     let settings_file = dir.join("settings.json");
     let (settings, _) = watch::channel(settings::load(&settings_file));
     let (volume, _) = watch::channel(30u8);
+    let key_file = dir.join("tomtom.key");
+    let (map_key, _) = watch::channel(tomtom::load(&key_file));
+
+    // start from where the car was parked, until the GPS has a fix
+    let position_file = dir.join("position.json");
+    let last = settings::load::<Position>(&position_file);
+    let (position_tx, position) = watch::channel(Position { fix: false, ..last });
+    tokio::spawn(gps::run(position_tx.clone()));
+
+    let (events, events_rx) = mpsc::channel(64);
+    let (screen_tx, screen) = watch::channel(Screen::Boot);
+    tokio::spawn(run_machine(events_rx, screen_tx, position.clone(), position_file));
+    let (temp_tx, temp) = watch::channel(None);
+    read_simulated_inputs(events.clone(), temp_tx, position_tx);
 
     let app = Router::new()
         .route("/ws", get(ws))
         .fallback_service(ServeDir::new(UI_DIR))
-        .with_state(App { events, screen, temp, volume, settings, settings_file });
+        .with_state(App { events, screen, temp, volume, settings, settings_file, position, map_key, key_file });
 
     let listener = tokio::net::TcpListener::bind(ADDR)
         .await
@@ -62,12 +75,29 @@ async fn main() {
 }
 
 /// Owns the state machine: applies events, runs its timers, publishes the screen.
-async fn run_machine(mut events: mpsc::Receiver<Event>, screen: watch::Sender<Screen>) {
+/// On ignition off it also saves the position, so the next start shows the map where the car is.
+async fn run_machine(
+    mut events: mpsc::Receiver<Event>,
+    screen: watch::Sender<Screen>,
+    position: watch::Receiver<Position>,
+    position_file: PathBuf,
+) {
     let mut machine = Machine::new(Instant::now());
     let mut tick = tokio::time::interval(Duration::from_millis(250));
     loop {
         tokio::select! {
-            Some(ev) = events.recv() => machine.on(ev, Instant::now()),
+            Some(ev) = events.recv() => {
+                let p = *position.borrow();
+                if matches!(ev, Event::IgnitionOff) && p.fix {
+                    let file = position_file.clone();
+                    tokio::task::spawn_blocking(move || {
+                        if let Err(e) = settings::save(&file, &p) {
+                            println!("cannot save position: {e}");
+                        }
+                    });
+                }
+                machine.on(ev, Instant::now());
+            }
             _ = tick.tick() => {
                 if machine.tick(Instant::now()) {
                     // shortcut: logs only; call systemctl poweroff once the Pi install/systemd step lands
@@ -84,11 +114,23 @@ async fn run_machine(mut events: mpsc::Receiver<Event>, screen: watch::Sender<Sc
 }
 
 // shortcut: stdin stands in for GPIO and the outside sensor; replace when the wiring and sensor exist
-fn read_simulated_inputs(events: mpsc::Sender<Event>, temp: watch::Sender<Option<f32>>) {
+fn read_simulated_inputs(events: mpsc::Sender<Event>, temp: watch::Sender<Option<f32>>, position: watch::Sender<Position>) {
     std::thread::spawn(move || {
         println!("simulate by typing: door | ign on | ign off | rev on | rev off | temp <°C> | temp off");
+        println!("                    gps <lat> <lon> [heading°] [km/h] | gps off");
         for line in std::io::stdin().lines().map_while(Result::ok) {
             let line = line.trim();
+            if let Some(args) = line.strip_prefix("gps ") {
+                let parsed = parse_gps(args, *position.borrow()); // own line: the read lock must end before the write
+                match parsed {
+                    Some(p) => position.send_replace(p),
+                    None => {
+                        println!("usage: gps <lat> <lon> [heading°] [km/h] | gps off");
+                        continue;
+                    }
+                };
+                continue;
+            }
             if let Some(value) = line.strip_prefix("temp ") {
                 match value.trim() {
                     "off" => temp.send_replace(None),
@@ -120,6 +162,21 @@ fn read_simulated_inputs(events: mpsc::Sender<Event>, temp: watch::Sender<Option
     });
 }
 
+/// `45.46 9.19 [90] [50]` → a position with a fix; `off` → signal lost, coordinates kept.
+fn parse_gps(args: &str, last: Position) -> Option<Position> {
+    if args.trim() == "off" {
+        return Some(Position { fix: false, ..last });
+    }
+    let n: Vec<f64> = args.split_whitespace().map(str::parse).collect::<Result<_, _>>().ok()?;
+    let (lat, lon) = (*n.first()?, *n.get(1)?);
+    if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) || n.len() > 4 {
+        return None;
+    }
+    let heading = n.get(2).map(|h| h.rem_euclid(360.0) as f32);
+    let speed_kmh = n.get(3).map_or(0.0, |s| s.max(0.0) as f32);
+    Some(Position { lat, lon, heading, speed_kmh, fix: true })
+}
+
 async fn ws(upgrade: WebSocketUpgrade, State(app): State<App>) -> Response {
     upgrade.on_upgrade(|socket| client(socket, app))
 }
@@ -130,7 +187,10 @@ async fn client(mut socket: WebSocket, mut app: App) {
     let mut clock = tokio::time::interval(Duration::from_secs(1));
     let mut settings = app.settings.subscribe();
     let mut volume = app.volume.subscribe();
+    let mut map_key = app.map_key.subscribe();
     volume.mark_changed();
+    map_key.mark_changed();
+    app.position.mark_changed();
     app.screen.mark_changed(); // so the current screen goes out right away
     app.temp.mark_changed();
     settings.mark_changed();
@@ -147,6 +207,8 @@ async fn client(mut socket: WebSocket, mut app: App) {
             Ok(()) = app.temp.changed() => ServerMsg::OutsideTemp { celsius: *app.temp.borrow_and_update() },
             Ok(()) = volume.changed() => ServerMsg::Volume { level: *volume.borrow_and_update() },
             Ok(()) = settings.changed() => ServerMsg::Settings { settings: *settings.borrow_and_update() },
+            Ok(()) = app.position.changed() => ServerMsg::Position { position: *app.position.borrow_and_update() },
+            Ok(()) = map_key.changed() => ServerMsg::MapKey { key: map_key.borrow_and_update().clone() },
             incoming = socket.recv() => match incoming {
                 Some(Ok(Message::Text(text))) => {
                     // malformed messages from the UI are ignored
@@ -158,6 +220,7 @@ async fn client(mut socket: WebSocket, mut app: App) {
                         Ok(ClientMsg::SetVolume { level }) => {
                             app.volume.send_replace(level.min(100));
                         }
+                        Ok(ClientMsg::SetMapKey { key }) => save_map_key(&app, key.trim()).await,
                         Err(_) => {}
                     }
                     continue;
@@ -185,8 +248,51 @@ async fn save_settings(app: &App, new: Settings) {
     app.settings.send_replace(new);
 }
 
+/// Saves (or, when empty, removes) the TomTom key. A malformed key is refused and not applied.
+async fn save_map_key(app: &App, key: &str) {
+    if !key.is_empty() && !tomtom::valid(key) {
+        println!("refused malformed TomTom key");
+        return;
+    }
+    let file = app.key_file.clone();
+    let bytes = key.as_bytes().to_vec();
+    let saved = tokio::task::spawn_blocking(move || {
+        if !bytes.is_empty() {
+            return settings::write_atomic(&file, &bytes);
+        }
+        match std::fs::remove_file(&file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
+    })
+    .await;
+    match saved {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => println!("cannot save TomTom key: {e}"),
+        Err(e) => println!("key save task failed: {e}"),
+    }
+    app.map_key.send_replace((!key.is_empty()).then(|| key.to_string()));
+}
+
 fn unix_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as u64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gps_command() {
+        let last = Position { lat: 1.0, lon: 2.0, ..Default::default() };
+        let p = parse_gps("45.46 9.19 -90 50", last).unwrap();
+        assert_eq!((p.lat, p.lon, p.heading, p.speed_kmh, p.fix), (45.46, 9.19, Some(270.0), 50.0, true));
+        assert_eq!(parse_gps("45 9", last).unwrap().heading, None);
+        assert_eq!(parse_gps("off", last).unwrap(), Position { fix: false, ..last });
+        assert!(parse_gps("95 9", last).is_none());
+        assert!(parse_gps("45", last).is_none());
+        assert!(parse_gps("a b", last).is_none());
+    }
 }

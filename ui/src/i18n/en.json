@@ -39,5 +39,16 @@
   "more": "More",
   "volume": "Volume",
   "volumeDown": "Volume down",
-  "volumeUp": "Volume up"
+  "volumeUp": "Volume up",
+  "mapNoKey": "Add your TomTom API key in Settings › Navigation to show the map",
+  "searchingGps": "Searching for GPS…",
+  "recenter": "Recenter on the car",
+  "mapKey": "TomTom API key",
+  "mapKeySaved": "Saved key ending in",
+  "mapKeyMissing": "No key yet. Get a free one at developer.tomtom.com",
+  "mapKeyPlaceholder": "Paste or type the key",
+  "save": "Save",
+  "remove": "Remove",
+  "unitsMetric": "Metric (km)",
+  "unitsImperial": "Imperial (mi)"
 }

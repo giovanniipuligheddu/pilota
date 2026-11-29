@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { ClientMsg } from './bindings/ClientMsg'
 import type { DateFormat } from './bindings/DateFormat'
+import type { Position } from './bindings/Position'
 import type { Screen } from './bindings/Screen'
 import type { ServerMsg } from './bindings/ServerMsg'
 import type { Settings as Prefs } from './bindings/Settings'
 import { lang, t } from './i18n'
 import Dock, { type Popup } from './Dock'
+import Map from './Map'
 import Settings from './Settings'
 
 // what the UI shows until the daemon sends the saved settings
-const DEFAULTS: Prefs = { accent: 'Ice', clock_24h: true, date_format: 'Dmy' }
+const DEFAULTS: Prefs = { accent: 'Ice', clock_24h: true, date_format: 'Dmy', units: 'Metric' }
 
 export default function App() {
   const [connected, setConnected] = useState(false)
@@ -18,6 +20,8 @@ export default function App() {
   const [settings, setSettings] = useState<Prefs>(DEFAULTS)
   const [temp, setTemp] = useState<number | null>(null)
   const [volume, setVolume] = useState(0)
+  const [position, setPosition] = useState<Position | null>(null)
+  const [mapKey, setMapKey] = useState<string | null>(null)
   const [popup, setPopup] = useState<Popup | null>(null)
   const [overCamera, setOverCamera] = useState(false) // a popup was opened during reverse
   const socket = useRef<WebSocket | null>(null)
@@ -41,6 +45,8 @@ export default function App() {
         if (msg.type === 'Settings') setSettings(msg.settings)
         if (msg.type === 'OutsideTemp') setTemp(msg.celsius)
         if (msg.type === 'Volume') setVolume(msg.level)
+        if (msg.type === 'Position') setPosition(msg.position)
+        if (msg.type === 'MapKey') setMapKey(msg.key)
       }
       ws.onclose = () => {
         setConnected(false)
@@ -119,17 +125,14 @@ export default function App() {
             </span>
           </header>
           <section className="stage">
-            {/* shortcut: a CSS placeholder for the map, until MapLibre with offline tiles lands */}
-            <div className="map" aria-hidden="true">
-              <svg className="you" viewBox="0 0 24 24">
-                <path d="M12 3l7 18-7-4-7 4z" />
-              </svg>
-            </div>
+            {position && <Map mapKey={mapKey} position={position} />}
           </section>
           <Settings
             open={popup === 'settings'}
             settings={settings}
             onChange={(s) => send({ type: 'SetSettings', settings: s })}
+            mapKey={mapKey}
+            onMapKey={(key) => send({ type: 'SetMapKey', key })}
             onClose={() => setPopup(null)}
           />
           <Dock

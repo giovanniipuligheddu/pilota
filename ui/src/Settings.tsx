@@ -2,20 +2,23 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { Accent } from './bindings/Accent'
 import type { DateFormat } from './bindings/DateFormat'
 import type { Settings as Prefs } from './bindings/Settings'
+import type { Units } from './bindings/Units'
 import { t, type Key } from './i18n'
 import Panel from './Panel'
 
 const ACCENTS: Accent[] = ['Amber', 'Ice', 'Red', 'Sage', 'Cobalt']
 const DATE_FORMATS: DateFormat[] = ['Dmy', 'Mdy', 'Ymd']
+const UNITS: Units[] = ['Metric', 'Imperial']
 
 // every setting PiLota has or will have; `ready: false` rows are shown but can't be opened yet
 const CATEGORIES: { id: Key; ready: boolean }[] = [
   { id: 'display', ready: true },
   { id: 'dateTime', ready: true },
+  { id: 'navigation', ready: true },
   { id: 'profiles', ready: false },
   { id: 'bluetooth', ready: false },
   { id: 'language', ready: false },
-  { id: 'units', ready: false },
+  { id: 'units', ready: true },
   { id: 'brightness', ready: false },
   { id: 'audio', ready: false },
   { id: 'about', ready: false },
@@ -25,11 +28,13 @@ type Props = {
   open: boolean
   settings: Prefs
   onChange: (s: Prefs) => void
+  mapKey: string | null
+  onMapKey: (key: string) => void
   onClose: () => void
 }
 
 /** Two floating panels above the dock: the list of settings, and the chosen one's options to its right. */
-export default function Settings({ open, settings, onChange, onClose }: Props) {
+export default function Settings({ open, settings, onChange, mapKey, onMapKey, onClose }: Props) {
   const [selected, setSelected] = useState<Key | null>(null)
   // start from the bare list each time; done on open so the detail keeps its content while sliding away
   useEffect(() => {
@@ -105,9 +110,53 @@ export default function Settings({ open, settings, onChange, onClose }: Props) {
               </Field>
             </>
           )}
+          {selected === 'navigation' && <KeyField mapKey={mapKey} onMapKey={onMapKey} />}
+          {selected === 'units' && (
+            <Field label={t('units')}>
+              <Segmented
+                label={t('units')}
+                options={UNITS}
+                value={settings.units}
+                text={(u) => t(`units${u}` as const)}
+                onPick={(units) => onChange({ ...settings, units })}
+              />
+            </Field>
+          )}
         </div>
       </Panel>
     </>
+  )
+}
+
+/** The TomTom key: only its last 4 characters are shown once saved. */
+// shortcut: a plain input, typed with a physical keyboard; switch to the on-screen keyboard when it lands
+function KeyField({ mapKey, onMapKey }: { mapKey: string | null; onMapKey: (key: string) => void }) {
+  const [draft, setDraft] = useState('')
+  const valid = /^[A-Za-z0-9]{16,64}$/.test(draft.trim()) // same rule as the daemon
+  return (
+    <Field label={t('mapKey')}>
+      <p className="field-note">{mapKey ? `${t('mapKeySaved')} ${mapKey.slice(-4)}` : t('mapKeyMissing')}</p>
+      <form
+        className="key-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!valid) return
+          onMapKey(draft.trim())
+          setDraft('')
+        }}
+      >
+        <input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={t('mapKeyPlaceholder')}
+          aria-label={t('mapKey')}
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <button type="submit" disabled={!valid}>{t('save')}</button>
+        {mapKey && <button type="button" onClick={() => onMapKey('')}>{t('remove')}</button>}
+      </form>
+    </Field>
   )
 }
 

@@ -4,4 +4,4 @@ import type { Settings } from "./Settings";
 /**
  * UI → daemon.
  */
-export type ClientMsg = { "type": "Touch" } | { "type": "SetSettings", settings: Settings, } | { "type": "SetVolume", level: number, };
+export type ClientMsg = { "type": "Touch" } | { "type": "SetSettings", settings: Settings, } | { "type": "SetVolume", level: number, } | { "type": "SetMapKey", key: string, };

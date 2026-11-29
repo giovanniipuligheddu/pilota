@@ -39,5 +39,16 @@
   "more": "Altro",
   "volume": "Volume",
   "volumeDown": "Abbassa volume",
-  "volumeUp": "Alza volume"
+  "volumeUp": "Alza volume",
+  "mapNoKey": "Aggiungi la tua chiave API TomTom in Impostazioni › Navigatore per vedere la mappa",
+  "searchingGps": "Ricerca GPS…",
+  "recenter": "Centra sull'auto",
+  "mapKey": "Chiave API TomTom",
+  "mapKeySaved": "Chiave salvata che termina con",
+  "mapKeyMissing": "Nessuna chiave. Ottienine una gratis su developer.tomtom.com",
+  "mapKeyPlaceholder": "Incolla o digita la chiave",
+  "save": "Salva",
+  "remove": "Rimuovi",
+  "unitsMetric": "Metrico (km)",
+  "unitsImperial": "Imperiale (mi)"
 }

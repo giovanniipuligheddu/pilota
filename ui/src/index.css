@@ -144,6 +144,7 @@ button {
   grid-template-rows: var(--bar) 1fr var(--dock);
   place-content: stretch;
   justify-items: stretch;
+  overflow: clip; /* closed panels wait below the screen; clip (not hidden) so focus can't scroll the page to them */
 }
 
 .topbar {
@@ -521,22 +522,115 @@ button {
   overflow: hidden;
 }
 
-/* stand-in for the map: a faint dot grid */
 .map {
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle, var(--hair) 1px, transparent 1.5px) 0 0 / max(4vmin, 24px) max(4vmin, 24px);
 }
 
-/* the car's position, below centre so more of the road ahead is visible */
-.map .you {
-  position: absolute;
-  left: 50%;
-  top: 58%;
+/* the car marker; dimmed and breathing while there is no GPS fix */
+.car svg {
+  display: block;
   width: max(5vmin, 28px);
-  translate: -50% -50%;
   fill: var(--accent);
+  stroke: #000;
+  stroke-width: 1.2;
+  stroke-linejoin: round;
 }
+
+.car.nofix svg { animation: breathe 1.6s ease-in-out infinite alternate; }
+
+@keyframes breathe { to { opacity: 0.3; } }
+
+.map-note,
+.gps-note {
+  position: absolute;
+  font-size: max(2.4vmin, 14px);
+  color: var(--fg-2);
+}
+
+.map-note {
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--pad);
+  text-align: center;
+}
+
+.gps-note {
+  top: var(--pad);
+  left: 50%;
+  translate: -50% 0;
+  padding: 1vmin 2.4vmin;
+  border-radius: 999px;
+  background: var(--raised);
+}
+
+.recenter {
+  position: absolute;
+  right: var(--pad);
+  bottom: calc(var(--pad) + 28px); /* clear of TomTom's attribution button */
+  width: var(--touch);
+  height: var(--touch);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--hair);
+}
+
+.recenter svg {
+  width: 45%;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* TomTom's attribution must stay visible; keep it quiet */
+.maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background: rgb(0 0 0 / 0.6);
+  color: var(--fg-3);
+}
+
+.maplibregl-ctrl-attrib a { color: var(--fg-2); }
+
+/* the key field in Settings › Navigation */
+.field-note {
+  font-size: max(2.2vmin, 13px);
+  color: var(--fg-2);
+}
+
+.key-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.6vmin;
+}
+
+.key-form input {
+  flex: 1 1 100%;
+  height: var(--touch);
+  padding: 0 2vmin;
+  border: 1px solid var(--hair);
+  border-radius: 1.4vmin;
+  background: #000;
+  color: var(--fg);
+  font: inherit;
+  font-size: max(2.4vmin, 14px);
+  font-variant-numeric: tabular-nums;
+}
+
+.key-form input:focus { outline: none; border-color: var(--accent); }
+
+.key-form button {
+  height: calc(var(--touch) - 8px);
+  padding: 0 3vmin;
+  border-radius: 999px;
+  background: var(--hair);
+  font-size: max(2.4vmin, 14px);
+}
+
+.key-form button[type='submit'] { color: var(--accent); }
+.key-form button:disabled { opacity: 0.4; }
 
 /* ---------- camera (also forced up while reversing) ---------- */
 
