@@ -1,54 +1,47 @@
 # Architecture
 
-> Draft. Sections marked **Open** are not decided yet.
-
 ## Overview
 
 ```
 ┌──────────────────────────────────────────────┐
-│                  UI shell                    │  full-screen, touch
-│  Home · Media · Phone · Nav · Vehicle · Set  │
+│  UI — React, full-screen Chromium in cage    │  touch, 1024×600 and up
 └──────────────────────┬───────────────────────┘
-                       │ IPC (Open: D-Bus / WebSocket / in-process)
+                       │ WebSocket /ws (JSON)
 ┌──────────────────────┴───────────────────────┐
-│                  Services                    │
-│  media   bluetooth   obd   gps   power       │
+│  pilota — one Rust program                   │
+│  serves the UI · modules: media, bluetooth,  │
+│  power, vehicle, gps                         │
 └──────────────────────┬───────────────────────┘
                        │
 ┌──────────────────────┴───────────────────────┐
-│  Raspberry Pi OS (64-bit, Bookworm or later) │
+│  Raspberry Pi OS Lite 64-bit                 │
 │  PipeWire · BlueZ · gpsd · systemd           │
 └──────────────────────────────────────────────┘
 ```
 
-The UI only draws; each service owns one piece of hardware or one domain and can be
-restarted on its own without taking the UI down.
+The UI only draws. The Rust program owns all hardware and state, and pushes updates to the UI
+over the WebSocket. Message types are defined once in Rust and generated into TypeScript.
 
-## Platform
+## Decisions
 
-- **OS:** Raspberry Pi OS Lite 64-bit, no desktop environment.
-- **Display:** the UI runs directly on DRM/KMS or under a minimal Wayland compositor (cage).
-- **Audio:** PipeWire (handles Bluetooth audio via its BlueZ integration).
-- **Bluetooth:** BlueZ over D-Bus.
-- **GPS:** gpsd.
-- **Process supervision:** systemd units, one per service.
-
-## Open decisions
-
-| Decision | Candidates | Notes |
-|----------|-----------|-------|
-| UI framework | Qt 6 / QML, Flutter (flutter-pi), Web UI (Chromium kiosk) | Qt/QML is the usual choice for embedded; a web UI is quicker to iterate but heavier on RAM |
-| Service language | Python, C++, Rust, Go | Python is quickest for prototyping; watch startup time |
-| IPC | D-Bus, WebSocket/JSON, in-process | D-Bus fits BlueZ/systemd naturally |
-| Maps | Navit, OSM tiles + custom renderer, MapLibre | Must work offline |
-| Storage | microSD, NVMe | NVMe is much faster and more robust |
-
-Record each decision here (with a one-line reason) once it is made.
+| Topic | Decision | Why |
+|-------|----------|-----|
+| UI | React + Vite + TypeScript, plain CSS, no component library | Maintainer knows React; web has the best offline maps (MapLibre); car controls are custom anyway |
+| UI runtime | Chromium in kiosk mode inside the `cage` Wayland compositor | Fastest browser engine on the Pi; ~400 MB RAM, ~4 s start |
+| Services | One Rust program with internal modules | Low RAM, single binary, one thing to build and deploy |
+| UI ⇄ services | JSON over WebSocket, types generated with `ts-rs` | Simple, debuggable in browser devtools, types can't drift |
+| Android Auto / CarPlay | Later add-on, separate full-screen app | Large, moving target; should not shape the main UI |
+| Screen | Resolution-independent layout; smallest target 1024×600 | End users pick their own screen; production panel is 1024×720 |
+| Storage | NVMe primary, microSD supported | NVMe is faster and sturdier; microSD keeps the entry cost low |
+| Filesystem | Read-only root + writable `/data` partition from v0.1 | Power is cut without warning; microSD corrupts easily |
+| Languages | English + Italian from v0.1, text in translation files | Retrofitting translations touches every screen |
+| Development | On a PC with simulated hardware; Rust cross-checked for arm64 | Fast iteration without the car |
+| Install | Script on Raspberry Pi OS Lite; flashable image at v1.0 | Script is quick to change while things move |
 
 ## Constraints
 
-- **Abrupt power loss is normal.** Write as little as possible, sync settings atomically,
-  and aim for a read-only root filesystem.
+- **Abrupt power loss is normal.** Only write under `/data`, write files atomically
+  (write temp file, fsync, rename), and keep writes rare.
 - **Boot time matters.** Target: UI visible in under 15 s from power-on.
 - **4 GB RAM.** Keep the whole system well under ~2.5 GB resident to leave headroom.
 - **Heat.** A car interior can exceed 60 °C; the Pi 5 needs active cooling.

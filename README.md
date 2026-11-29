@@ -28,7 +28,7 @@ Final scope is tracked in [ROADMAP.md](ROADMAP.md).
 Minimum target:
 
 - Raspberry Pi 5, 4 GB
-- Official 7" touch display (or any DSI/HDMI touch screen)
+- Touch screen, 1024×600 or larger (DSI or HDMI)
 - 12 V → 5 V / 5 A step-down converter
 - microSD (A2 class) or NVMe SSD via M.2 HAT
 
@@ -36,7 +36,22 @@ Full parts list, wiring and power notes: [docs/HARDWARE.md](docs/HARDWARE.md).
 
 ## Getting started
 
-Build and install instructions will be added once the first runnable version exists.
+PiLota is a React UI ([ui/](ui/)) served by a Rust program ([daemon/](daemon/)).
+Development happens on a PC; hardware is simulated.
+
+Requirements: [Rust](https://rustup.rs) and Node.js 20+.
+
+```sh
+# build the UI once, then run the daemon, which serves it
+cd ui && npm install && npm run build && cd ..
+cd daemon && cargo run
+# open http://127.0.0.1:8080
+```
+
+For live UI reloading, keep `cargo run` going and run `npm run dev` in `ui/`
+(open the URL Vite prints).
+
+Installing on the Pi: coming in v0.1.
 
 ## Documentation
 

@@ -4,10 +4,14 @@ Rough order of work.
 
 ## v0.1 — Foundation
 
-- [ ] Pick UI stack and language (see open decisions in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md))
-- [ ] Boot straight into a full-screen UI shell on the Pi 5
+- [x] Pick UI stack and language (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md))
+- [x] Runnable skeleton: Rust daemon ⇄ WebSocket ⇄ React UI
+- [ ] Boot straight into a full-screen UI on the Pi 5 (cage + Chromium)
 - [ ] Home screen with app launcher, clock, volume
+- [ ] English + Italian translations
 - [ ] Ignition-sense safe shutdown
+- [ ] Read-only root filesystem + writable `/data`
+- [ ] Install script for Raspberry Pi OS Lite
 
 ## v0.2 — Media
 
@@ -26,12 +30,15 @@ Rough order of work.
 
 ## v0.5 — Navigation
 
-- [ ] Offline maps + GPS position
+- [ ] Offline maps (MapLibre) + GPS position
 - [ ] Routing
+
+## v1.0
+
+- [ ] Flashable PiLota image
 
 ## Later
 
-- [ ] Android Auto / CarPlay (investigate feasibility)
+- [ ] Android Auto / CarPlay as a separate full-screen app (investigate feasibility)
 - [ ] FM/DAB radio via SDR
 - [ ] OTA updates
-- [ ] Read-only root filesystem

@@ -6,7 +6,7 @@
 |------|-------|
 | Raspberry Pi 5, 4 GB | Target board |
 | Active Cooler (or case with fan) | Required; cars get hot |
-| Touch display | Official Raspberry Pi Touch Display 2 (DSI), or HDMI + USB touch |
+| Touch display | Any DSI or HDMI + USB touch screen, 1024×600 or larger. Production panel: 1024×720 |
 | 12 V → 5 V 5 A buck converter | Automotive-grade, wide input range (8–36 V), handles cranking dips |
 | Storage | A2 microSD, or NVMe SSD via M.2 HAT+ (recommended) |
 | RTC battery | Pi 5 has a built-in RTC; add the official battery so the clock survives power-off |

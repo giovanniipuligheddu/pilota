@@ -1,0 +1,5 @@
+{
+  "greeting": "Welcome to PiLota",
+  "connected": "Connected",
+  "disconnected": "Disconnected — reconnecting…"
+}
