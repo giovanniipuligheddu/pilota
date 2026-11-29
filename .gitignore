@@ -1,0 +1,34 @@
+# Build output
+build/
+dist/
+out/
+*.o
+*.so
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node
+node_modules/
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Secrets and local config
+.env
+.env.*
+*.local.*
+.claude/settings.local.json
+
+# Logs
+*.log
+
+# OS images (too big for git)
+*.img
+*.img.xz
