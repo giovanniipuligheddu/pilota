@@ -527,17 +527,30 @@ button {
   inset: 0;
 }
 
-/* the car marker; dimmed and breathing while there is no GPS fix */
-.car svg {
+/* the car marker, a tiny gauge: the black disc punches a clean hole in the map so the needle reads on anything.
+   Without a GPS fix the needle loses its colour (still visible with reduced motion) and breathes. */
+.puck svg {
   display: block;
-  width: max(5vmin, 28px);
-  fill: var(--accent);
-  stroke: #000;
-  stroke-width: 1.2;
-  stroke-linejoin: round;
+  width: max(7vmin, 42px);
 }
 
-.car.nofix svg { animation: breathe 1.6s ease-in-out infinite alternate; }
+.puck .bezel {
+  fill: var(--bg);
+  stroke: var(--fg);
+  stroke-width: 2;
+}
+
+.puck .needle {
+  fill: var(--accent);
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round; /* softens the corners */
+  transition: fill 250ms, stroke 250ms;
+}
+
+.puck.nofix .needle { fill: var(--fg-3); stroke: var(--fg-3); }
+
+.puck.nofix svg { animation: breathe 1.6s ease-in-out infinite alternate; }
 
 @keyframes breathe { to { opacity: 0.3; } }
 

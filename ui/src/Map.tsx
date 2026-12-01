@@ -49,8 +49,9 @@ export default function Map({ mapKey, position }: Props) {
     })
     m.on('dragstart', () => setFollow(false))
     const el = document.createElement('div')
-    el.className = 'car'
-    el.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 3l7 18-7-4-7 4z"/></svg>'
+    el.className = 'puck'
+    el.innerHTML =
+      '<svg viewBox="0 0 48 48"><circle class="bezel" cx="24" cy="24" r="21"/><path class="needle" d="M24 12l9 22-9-5-9 5z"/></svg>'
     car.current = new Marker({ element: el, rotationAlignment: 'map' }).setLngLat([p.lon, p.lat]).addTo(m)
     map.current = m
     return () => {
