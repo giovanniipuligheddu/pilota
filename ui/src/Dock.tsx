@@ -4,7 +4,7 @@ import Panel from './Panel'
 
 export const APPS = ['music', 'phone', 'navigation', 'camera', 'more'] as const
 export type AppId = (typeof APPS)[number]
-export type Popup = 'settings' | 'volume' | AppId
+export type Popup = 'settings' | 'volume' | 'search' | AppId
 
 type Props = {
   popup: Popup | null
@@ -61,7 +61,7 @@ export default function Dock({ popup, reverse, overCamera, toggle, close, volume
 
         <nav className="apps">
           {APPS.map((a) => (
-            <IconButton key={a} label={t(a)} active={a === 'camera' ? camera : a === 'navigation' ? !popup && !camera : popup === a} onClick={() => toggle(a)}>
+            <IconButton key={a} label={t(a)} active={a === 'camera' ? camera : a === 'navigation' ? (!popup || popup === 'search') && !camera : popup === a} onClick={() => toggle(a)}>
               {APP_ICONS[a]}
             </IconButton>
           ))}

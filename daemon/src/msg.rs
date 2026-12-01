@@ -56,6 +56,31 @@ pub struct Position {
     pub fix: bool,
 }
 
+/// A search result. `name` is the place's own name, or its address when it has none (then `address` is empty).
+#[derive(Serialize, TS, Debug, Clone, PartialEq)]
+#[ts(export)]
+pub struct Place {
+    pub name: String,
+    pub address: String,
+    pub lat: f64,
+    pub lon: f64,
+}
+
+/// What to do next on the active route.
+#[derive(Serialize, TS, Debug, Clone, PartialEq)]
+#[ts(export)]
+pub struct Guidance {
+    /// TomTom's maneuver code, e.g. `TURN_LEFT`, `ARRIVE`.
+    pub maneuver: String,
+    /// TomTom's sentence for it, already in the UI language.
+    pub instruction: String,
+    /// −180…180, negative = left, for the arrow.
+    pub turn_deg: f32,
+    pub to_maneuver_m: f32,
+    pub left_m: f32,
+    pub left_s: f32,
+}
+
 /// User preferences, saved by the daemon in the data dir.
 /// `serde(default)`: a file saved by an older version, missing newer fields, still loads.
 #[derive(Serialize, Deserialize, TS, Debug, Clone, Copy, PartialEq)]
@@ -105,6 +130,20 @@ pub enum ServerMsg {
     MapKey {
         key: Option<String>,
     },
+    /// Answer to `Search`, only to the UI that asked. `None`: TomTom could not be reached.
+    SearchResults {
+        q: String,
+        places: Option<Vec<Place>>,
+    },
+    /// The active route as `[lon, lat]` pairs (GeoJSON order); `None` when not navigating.
+    Route {
+        line: Option<Vec<[f64; 2]>>,
+    },
+    Guidance {
+        guidance: Option<Guidance>,
+    },
+    /// A route could not be calculated; any previous route stays active.
+    RouteFailed,
 }
 
 /// UI → daemon.
@@ -117,6 +156,10 @@ pub enum ClientMsg {
     SetVolume { level: u8 },
     /// An empty key removes the saved one.
     SetMapKey { key: String },
+    /// `lang` is the UI language, `"it"` or `"en"`.
+    Search { q: String, lang: String },
+    Navigate { lat: f64, lon: f64, lang: String },
+    CancelNav,
 }
 
 #[cfg(test)]
@@ -141,6 +184,12 @@ mod tests {
         assert_eq!(msg, ClientMsg::SetVolume { level: 42 });
         // out of u8 range is rejected rather than wrapped
         assert!(serde_json::from_str::<ClientMsg>(r#"{"type":"SetVolume","level":300}"#).is_err());
+        let msg: ClientMsg = serde_json::from_str(r#"{"type":"Search","q":"duomo","lang":"it"}"#).unwrap();
+        assert_eq!(msg, ClientMsg::Search { q: "duomo".into(), lang: "it".into() });
+        let msg: ClientMsg = serde_json::from_str(r#"{"type":"Navigate","lat":45.5,"lon":9.2,"lang":"en"}"#).unwrap();
+        assert_eq!(msg, ClientMsg::Navigate { lat: 45.5, lon: 9.2, lang: "en".into() });
+        let json = serde_json::to_string(&ServerMsg::Route { line: Some(vec![[9.2, 45.5]]) }).unwrap();
+        assert_eq!(json, r#"{"type":"Route","line":[[9.2,45.5]]}"#);
     }
 
     #[test]

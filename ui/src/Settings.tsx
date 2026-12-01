@@ -4,6 +4,7 @@ import type { DateFormat } from './bindings/DateFormat'
 import type { Settings as Prefs } from './bindings/Settings'
 import type { Units } from './bindings/Units'
 import { t, type Key } from './i18n'
+import Keyboard from './Keyboard'
 import Panel from './Panel'
 
 const ACCENTS: Accent[] = ['Amber', 'Ice', 'Red', 'Sage', 'Cobalt']
@@ -129,7 +130,6 @@ export default function Settings({ open, settings, onChange, mapKey, onMapKey, o
 }
 
 /** The TomTom key: only its last 4 characters are shown once saved. */
-// shortcut: a plain input, typed with a physical keyboard; switch to the on-screen keyboard when it lands
 function KeyField({ mapKey, onMapKey }: { mapKey: string | null; onMapKey: (key: string) => void }) {
   const [draft, setDraft] = useState('')
   const valid = /^[A-Za-z0-9]{16,64}$/.test(draft.trim()) // same rule as the daemon
@@ -146,6 +146,7 @@ function KeyField({ mapKey, onMapKey }: { mapKey: string | null; onMapKey: (key:
         }}
       >
         <input
+          inputMode="none" // typed on the keyboard below; pasting or a physical keyboard still work
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={t('mapKeyPlaceholder')}
@@ -155,6 +156,7 @@ function KeyField({ mapKey, onMapKey }: { mapKey: string | null; onMapKey: (key:
         />
         <button type="submit" disabled={!valid}>{t('save')}</button>
         {mapKey && <button type="button" onClick={() => onMapKey('')}>{t('remove')}</button>}
+        <Keyboard value={draft} onChange={setDraft} />
       </form>
     </Field>
   )

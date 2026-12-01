@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { ClientMsg } from './bindings/ClientMsg'
 import type { DateFormat } from './bindings/DateFormat'
+import type { Guidance as Info } from './bindings/Guidance'
 import type { Position } from './bindings/Position'
 import type { Screen } from './bindings/Screen'
 import type { ServerMsg } from './bindings/ServerMsg'
 import type { Settings as Prefs } from './bindings/Settings'
 import { lang, t } from './i18n'
 import Dock, { type Popup } from './Dock'
+import Guidance from './Guidance'
 import Map from './Map'
+import Search, { type Results } from './Search'
 import Settings from './Settings'
 
 // what the UI shows until the daemon sends the saved settings
@@ -22,6 +25,10 @@ export default function App() {
   const [volume, setVolume] = useState(0)
   const [position, setPosition] = useState<Position | null>(null)
   const [mapKey, setMapKey] = useState<string | null>(null)
+  const [results, setResults] = useState<Results | null>(null)
+  const [line, setLine] = useState<[number, number][] | null>(null)
+  const [guidance, setGuidance] = useState<Info | null>(null)
+  const [routeFailedAt, setRouteFailedAt] = useState(0)
   const [popup, setPopup] = useState<Popup | null>(null)
   const [overCamera, setOverCamera] = useState(false) // a popup was opened during reverse
   const socket = useRef<WebSocket | null>(null)
@@ -47,6 +54,10 @@ export default function App() {
         if (msg.type === 'Volume') setVolume(msg.level)
         if (msg.type === 'Position') setPosition(msg.position)
         if (msg.type === 'MapKey') setMapKey(msg.key)
+        if (msg.type === 'SearchResults') setResults(msg)
+        if (msg.type === 'Route') setLine(msg.line)
+        if (msg.type === 'Guidance') setGuidance(msg.guidance)
+        if (msg.type === 'RouteFailed') setRouteFailedAt(Date.now())
       }
       ws.onclose = () => {
         setConnected(false)
@@ -70,7 +81,8 @@ export default function App() {
     }
   }, [])
 
-  useEffect(() => {
+  // layout effect: it runs before the map's own effects, so the map reads the new --accent
+  useLayoutEffect(() => {
     document.documentElement.dataset.accent = settings.accent
   }, [settings.accent])
 
@@ -125,8 +137,38 @@ export default function App() {
             </span>
           </header>
           <section className="stage">
-            {position && <Map mapKey={mapKey} position={position} />}
+            {position && <Map mapKey={mapKey} position={position} line={line} accent={settings.accent} />}
+            {mapKey && position && !line && (
+              <button className="where-to" onClick={() => toggle('search')}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="10.5" cy="10.5" r="6" />
+                  <path d="M15 15l5 5" />
+                </svg>
+                {t('whereTo')}
+              </button>
+            )}
+            {guidance && (
+              <Guidance
+                guidance={guidance}
+                units={settings.units}
+                now={now}
+                h24={settings.clock_24h}
+                onCancel={() => send({ type: 'CancelNav' })}
+              />
+            )}
+            {/* `now` ticks every second, so the note goes away on its own */}
+            {now && now.getTime() - routeFailedAt < 5000 && <p className="gps-note">{t('routeFailed')}</p>}
           </section>
+          <Search
+            open={popup === 'search'}
+            results={results}
+            onSearch={(q) => send({ type: 'Search', q, lang })}
+            onPick={(p) => {
+              send({ type: 'Navigate', lat: p.lat, lon: p.lon, lang })
+              setPopup(null)
+            }}
+            onClose={() => setPopup(null)}
+          />
           <Settings
             open={popup === 'settings'}
             settings={settings}

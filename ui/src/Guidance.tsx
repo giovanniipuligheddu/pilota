@@ -1,0 +1,62 @@
+import type { Guidance as Info } from './bindings/Guidance'
+import type { Units } from './bindings/Units'
+import { lang, t } from './i18n'
+
+// the browser writes units in the UI language ("2,4 km", "12 min"), so no translation strings are needed
+const fmt = (n: number, unit: string, digits = 0) =>
+  new Intl.NumberFormat(lang, { style: 'unit', unit, maximumFractionDigits: digits }).format(n)
+
+function distance(m: number, units: Units) {
+  if (units === 'Imperial') {
+    const mi = m / 1609.344
+    return mi < 0.1 ? fmt(Math.round((m * 3.28084) / 50) * 50, 'foot') : fmt(mi, 'mile', mi < 10 ? 1 : 0)
+  }
+  return m < 1000 ? fmt(Math.round(m / 10) * 10, 'meter') : fmt(m / 1000, 'kilometer', m < 10_000 ? 1 : 0)
+}
+
+function duration(s: number) {
+  const min = Math.max(1, Math.round(s / 60))
+  return min < 60 ? fmt(min, 'minute') : `${fmt(Math.floor(min / 60), 'hour')} ${fmt(min % 60, 'minute')}`
+}
+
+type Props = { guidance: Info; units: Units; now: Date | null; h24: boolean; onCancel: () => void }
+
+/** While navigating: the next maneuver at top-left, the trip (arrival time, time and distance left, end) at bottom-left. */
+export default function Guidance({ guidance: g, units, now, h24, onCancel }: Props) {
+  const arrive = new Date((now ?? new Date()).getTime() + g.left_s * 1000)
+  const eta = new Intl.DateTimeFormat(lang, { hour: h24 ? '2-digit' : 'numeric', minute: '2-digit', hour12: !h24 }).format(arrive)
+  const arriving = g.maneuver.startsWith('ARRIVE')
+
+  return (
+    <>
+      <div className="turn">
+        {/* one arrow turned by the maneuver's angle (negative = left); a pin for the destination */}
+        <svg viewBox="0 0 24 24" aria-hidden="true" style={arriving ? undefined : { rotate: `${g.turn_deg}deg` }}>
+          <path
+            fillRule="evenodd"
+            d={arriving ? 'M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12zm0-9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z' : 'M12 2l7 8h-4.5v12h-5V10H5z'}
+          />
+        </svg>
+        <div>
+          <strong>{distance(g.to_maneuver_m, units)}</strong>
+          <span>{g.instruction}</span>
+        </div>
+      </div>
+      <div className="trip">
+        <div>
+          <strong>{eta}</strong>
+          <span>{t('arrival')}</span>
+        </div>
+        <div>
+          <strong>{duration(g.left_s)}</strong>
+          <span>{distance(g.left_m, units)}</span>
+        </div>
+        <button className="end" aria-label={t('endNav')} onClick={onCancel}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
+    </>
+  )
+}

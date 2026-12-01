@@ -16,8 +16,8 @@ knows React but not Rust, so explain Rust changes in plain terms.
 
 ## Commands
 
-- Daemon: `cd daemon && cargo run` (type `door`, `ign on/off`, `rev on/off`, `temp 12.5`/`temp off` to simulate the car) · `cargo test` · `cargo clippy -- -D warnings`
-- Pi check: `cargo check --target aarch64-unknown-linux-gnu`
+- Daemon: `cd daemon && cargo run` (type `door`, `ign on/off`, `rev on/off`, `temp 12.5`/`temp off`, `gps <lat> <lon>`, `drive [km/h]`/`drive off` to simulate the car) · `cargo test` · `cargo clippy -- -D warnings`
+- Pi check: `cargo check --target aarch64-unknown-linux-gnu` (needs `gcc-aarch64-linux-gnu`: the TLS crate compiles C)
 - UI: `cd ui && npm run dev` (proxies /ws to the daemon) · `npm run build`
 
 ## Rules

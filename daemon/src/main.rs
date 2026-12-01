@@ -1,5 +1,6 @@
 mod gps;
 mod msg;
+mod nav;
 mod settings;
 mod state;
 mod tomtom;
@@ -7,9 +8,10 @@ mod tomtom;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
 use axum::{response::Response, routing::get, Router};
-use msg::{ClientMsg, Position, Screen, ServerMsg, Settings};
+use msg::{ClientMsg, Guidance, Position, Screen, ServerMsg, Settings};
 use state::{Event, Machine};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::{mpsc, watch};
 use tower_http::services::ServeDir;
@@ -30,6 +32,9 @@ struct App {
     position: watch::Receiver<Position>,
     map_key: watch::Sender<Option<String>>,
     key_file: PathBuf,
+    http: reqwest::Client,
+    route: watch::Sender<nav::Active>,
+    guidance: watch::Receiver<Option<Guidance>>,
 }
 
 /// Where settings live: `PILOTA_DATA`, else `/data` on the car and `daemon/data` during development.
@@ -60,12 +65,33 @@ async fn main() {
     let (screen_tx, screen) = watch::channel(Screen::Boot);
     tokio::spawn(run_machine(events_rx, screen_tx, position.clone(), position_file));
     let (temp_tx, temp) = watch::channel(None);
-    read_simulated_inputs(events.clone(), temp_tx, position_tx);
+
+    // one client for every TomTom call, so its connection is reused between searches
+    let http = reqwest::Client::builder().timeout(Duration::from_secs(10)).build().expect("TLS setup");
+    let (route, _) = watch::channel(None);
+    let (guidance_tx, guidance) = watch::channel(None);
+    tokio::spawn(nav::follow(position.clone(), route.clone(), guidance_tx));
+    let (drive_tx, drive_rx) = watch::channel(0.0);
+    tokio::spawn(nav::drive(drive_rx, route.subscribe(), position_tx.clone()));
+    read_simulated_inputs(events.clone(), temp_tx, position_tx, drive_tx);
 
     let app = Router::new()
         .route("/ws", get(ws))
         .fallback_service(ServeDir::new(UI_DIR))
-        .with_state(App { events, screen, temp, volume, settings, settings_file, position, map_key, key_file });
+        .with_state(App {
+            events,
+            screen,
+            temp,
+            volume,
+            settings,
+            settings_file,
+            position,
+            map_key,
+            key_file,
+            http,
+            route,
+            guidance,
+        });
 
     let listener = tokio::net::TcpListener::bind(ADDR)
         .await
@@ -114,12 +140,32 @@ async fn run_machine(
 }
 
 // shortcut: stdin stands in for GPIO and the outside sensor; replace when the wiring and sensor exist
-fn read_simulated_inputs(events: mpsc::Sender<Event>, temp: watch::Sender<Option<f32>>, position: watch::Sender<Position>) {
+fn read_simulated_inputs(
+    events: mpsc::Sender<Event>,
+    temp: watch::Sender<Option<f32>>,
+    position: watch::Sender<Position>,
+    drive: watch::Sender<f32>,
+) {
     std::thread::spawn(move || {
         println!("simulate by typing: door | ign on | ign off | rev on | rev off | temp <°C> | temp off");
         println!("                    gps <lat> <lon> [heading°] [km/h] | gps off");
+        println!("                    drive [km/h] | drive off   (moves the car along the active route)");
         for line in std::io::stdin().lines().map_while(Result::ok) {
             let line = line.trim();
+            if let Some(arg) = line.strip_prefix("drive").filter(|a| a.is_empty() || a.starts_with(' ')) {
+                let kmh = match arg.trim() {
+                    "" => Some(50.0),
+                    "off" => Some(0.0),
+                    v => v.parse::<f32>().ok().filter(|k| (1.0..=300.0).contains(k)),
+                };
+                match kmh {
+                    Some(k) => {
+                        drive.send_replace(k);
+                    }
+                    None => println!("usage: drive [km/h] | drive off"),
+                }
+                continue;
+            }
             if let Some(args) = line.strip_prefix("gps ") {
                 let parsed = parse_gps(args, *position.borrow()); // own line: the read lock must end before the write
                 match parsed {
@@ -184,6 +230,11 @@ async fn ws(upgrade: WebSocketUpgrade, State(app): State<App>) -> Response {
 /// One connected UI: sends the screen and settings (now and on every change) and the clock;
 /// receives touches and settings changes.
 async fn client(mut socket: WebSocket, mut app: App) {
+    // answers meant for this UI only (search results, a failed route)
+    let (reply, mut replies) = mpsc::channel(8);
+    let mut route = app.route.subscribe();
+    route.mark_changed();
+    app.guidance.mark_changed();
     let mut clock = tokio::time::interval(Duration::from_secs(1));
     let mut settings = app.settings.subscribe();
     let mut volume = app.volume.subscribe();
@@ -209,6 +260,9 @@ async fn client(mut socket: WebSocket, mut app: App) {
             Ok(()) = settings.changed() => ServerMsg::Settings { settings: *settings.borrow_and_update() },
             Ok(()) = app.position.changed() => ServerMsg::Position { position: *app.position.borrow_and_update() },
             Ok(()) = map_key.changed() => ServerMsg::MapKey { key: map_key.borrow_and_update().clone() },
+            Ok(()) = route.changed() => ServerMsg::Route { line: route.borrow_and_update().as_ref().map(|r| r.line()) },
+            Ok(()) = app.guidance.changed() => ServerMsg::Guidance { guidance: app.guidance.borrow_and_update().clone() },
+            Some(msg) = replies.recv() => msg,
             incoming = socket.recv() => match incoming {
                 Some(Ok(Message::Text(text))) => {
                     // malformed messages from the UI are ignored
@@ -221,6 +275,11 @@ async fn client(mut socket: WebSocket, mut app: App) {
                             app.volume.send_replace(level.min(100));
                         }
                         Ok(ClientMsg::SetMapKey { key }) => save_map_key(&app, key.trim()).await,
+                        Ok(ClientMsg::Search { q, lang }) => search(&app, q, lang, reply.clone()),
+                        Ok(ClientMsg::Navigate { lat, lon, lang }) => navigate(&app, lat, lon, lang, reply.clone()),
+                        Ok(ClientMsg::CancelNav) => {
+                            app.route.send_replace(None);
+                        }
                         Err(_) => {}
                     }
                     continue;
@@ -272,6 +331,46 @@ async fn save_map_key(app: &App, key: &str) {
         Err(e) => println!("key save task failed: {e}"),
     }
     app.map_key.send_replace((!key.is_empty()).then(|| key.to_string()));
+}
+
+/// Looks places up on TomTom in the background; the answer goes only to the UI that asked.
+fn search(app: &App, q: String, lang: String, reply: mpsc::Sender<ServerMsg>) {
+    if !(3..=100).contains(&q.trim().chars().count()) {
+        return;
+    }
+    let key = app.map_key.borrow().clone();
+    let (http, near) = (app.http.clone(), *app.position.borrow());
+    tokio::spawn(async move {
+        let places = match key {
+            Some(key) => nav::search(&http, &key, q.trim(), near, &lang).await,
+            None => None,
+        };
+        let _ = reply.send(ServerMsg::SearchResults { q, places }).await;
+    });
+}
+
+/// Calculates a route from the car in the background. Found: it becomes the active route on every UI.
+/// Not found: only the asking UI hears, and any previous route stays.
+fn navigate(app: &App, lat: f64, lon: f64, lang: String, reply: mpsc::Sender<ServerMsg>) {
+    if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
+        return;
+    }
+    let key = app.map_key.borrow().clone();
+    let (http, from, route) = (app.http.clone(), *app.position.borrow(), app.route.clone());
+    tokio::spawn(async move {
+        let found = match key {
+            Some(key) => nav::route(&http, &key, from, (lat, lon), &lang).await,
+            None => None,
+        };
+        match found {
+            Some(r) => {
+                route.send_replace(Some(Arc::new(r)));
+            }
+            None => {
+                let _ = reply.send(ServerMsg::RouteFailed).await;
+            }
+        }
+    });
 }
 
 fn unix_ms() -> u64 {

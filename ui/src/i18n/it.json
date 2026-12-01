@@ -50,5 +50,15 @@
   "save": "Salva",
   "remove": "Rimuovi",
   "unitsMetric": "Metrico (km)",
-  "unitsImperial": "Imperiale (mi)"
+  "unitsImperial": "Imperiale (mi)",
+  "whereTo": "Dove andiamo?",
+  "searchPlaceholder": "Indirizzo o luogo",
+  "noResults": "Nessun risultato",
+  "searchFailed": "TomTom non raggiungibile. Controlla la connessione",
+  "routeFailed": "Impossibile calcolare il percorso",
+  "endNav": "Termina navigazione",
+  "arrival": "arrivo",
+  "shift": "Maiuscole",
+  "backspace": "Cancella",
+  "space": "Spazio"
 }

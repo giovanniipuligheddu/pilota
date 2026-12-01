@@ -50,5 +50,15 @@
   "save": "Save",
   "remove": "Remove",
   "unitsMetric": "Metric (km)",
-  "unitsImperial": "Imperial (mi)"
+  "unitsImperial": "Imperial (mi)",
+  "whereTo": "Where to?",
+  "searchPlaceholder": "Address or place",
+  "noResults": "No results",
+  "searchFailed": "Can't reach TomTom. Check the connection",
+  "routeFailed": "Couldn't calculate the route",
+  "endNav": "End navigation",
+  "arrival": "arrival",
+  "shift": "Shift",
+  "backspace": "Delete",
+  "space": "Space"
 }
