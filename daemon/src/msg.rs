@@ -79,6 +79,16 @@ pub struct Guidance {
     pub dest: Place,
 }
 
+/// One of the routes offered before a trip starts.
+#[derive(Serialize, TS, Debug, Clone, PartialEq)]
+#[ts(export)]
+pub struct Choice {
+    /// `[lon, lat]` pairs, like `Route`.
+    pub line: Vec<[f64; 2]>,
+    pub time_s: f32,
+    pub length_m: f32,
+}
+
 /// User preferences, saved by the daemon in the data dir.
 /// `serde(default)`: a file saved by an older version, missing newer fields, still loads.
 #[derive(Serialize, Deserialize, TS, Debug, Clone, Copy, PartialEq)]
@@ -140,7 +150,12 @@ pub enum ServerMsg {
     Guidance {
         guidance: Option<Guidance>,
     },
-    /// A route could not be calculated; any previous route stays active.
+    /// Routes to choose from, fastest first (it starts on its own after 10 s); empty when there is no choice to make.
+    Preview {
+        dest: Option<Place>,
+        routes: Vec<Choice>,
+    },
+    /// A route (new trip or reroute) could not be calculated; any previous route stays active.
     RouteFailed,
 }
 
@@ -157,6 +172,9 @@ pub enum ClientMsg {
     /// `lang` is the UI language, `"it"` or `"en"`.
     Search { q: String, lang: String },
     Navigate { place: Place, lang: String },
+    /// Starts route `i` of the last `Preview`.
+    PickRoute { i: u8 },
+    /// Ends the trip, or drops the preview.
     CancelNav,
 }
 
@@ -189,6 +207,9 @@ mod tests {
         assert_eq!(serde_json::from_str::<ClientMsg>(json).unwrap(), ClientMsg::Navigate { place, lang: "en".into() });
         let json = serde_json::to_string(&ServerMsg::Route { line: Some(vec![[9.2, 45.5]]) }).unwrap();
         assert_eq!(json, r#"{"type":"Route","line":[[9.2,45.5]]}"#);
+        assert_eq!(serde_json::from_str::<ClientMsg>(r#"{"type":"PickRoute","i":2}"#).unwrap(), ClientMsg::PickRoute { i: 2 });
+        let json = serde_json::to_string(&ServerMsg::Preview { dest: None, routes: vec![] }).unwrap();
+        assert_eq!(json, r#"{"type":"Preview","dest":null,"routes":[]}"#);
     }
 
     #[test]

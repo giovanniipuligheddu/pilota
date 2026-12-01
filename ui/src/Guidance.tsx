@@ -1,4 +1,6 @@
+import type { Choice } from './bindings/Choice'
 import type { Guidance as Info } from './bindings/Guidance'
+import type { Place } from './bindings/Place'
 import type { Units } from './bindings/Units'
 import { lang, t } from './i18n'
 
@@ -64,5 +66,43 @@ export default function Guidance({ guidance: g, units, now, h24, side, onCancel 
         </button>
       </section>
     </>
+  )
+}
+
+type PreviewProps = {
+  dest: Place
+  routes: Choice[]
+  units: Units
+  onPick: (i: number) => void
+  onCancel: () => void
+}
+
+/** Before a trip: the routes on offer, fastest first. Its bar fills while the daemon waits to start it on its own. */
+export function Preview({ dest, routes, units, onPick, onCancel }: PreviewProps) {
+  return (
+    <section className="preview">
+      <p className="dest">{dest.name}</p>
+      {dest.address && <p className="dest-address">{dest.address}</p>}
+      {routes.map((r, i) => {
+        const info = `${duration(r.time_s)} · ${distance(r.length_m, units)}`
+        const extra = r.time_s - routes[0].time_s
+        return (
+          <button key={i} className="choice" aria-label={`${t('startRoute')}: ${info}`} onClick={() => onPick(i)}>
+            <strong>{duration(r.time_s)}</strong>
+            <span>{distance(r.length_m, units)}</span>
+            {i ? (
+              extra >= 30 && <small>+{duration(extra)}</small> // as fast as the first: nothing to add
+            ) : (
+              <div className="progress countdown">
+                <span />
+              </div>
+            )}
+          </button>
+        )
+      })}
+      <button className="end" onClick={onCancel}>
+        {t('cancel')}
+      </button>
+    </section>
   )
 }

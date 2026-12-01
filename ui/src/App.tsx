@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import type { Choice } from './bindings/Choice'
 import type { ClientMsg } from './bindings/ClientMsg'
 import type { DateFormat } from './bindings/DateFormat'
 import type { Guidance as Info } from './bindings/Guidance'
+import type { Place } from './bindings/Place'
 import type { Position } from './bindings/Position'
 import type { Screen } from './bindings/Screen'
 import type { ServerMsg } from './bindings/ServerMsg'
 import type { Settings as Prefs } from './bindings/Settings'
 import { lang, t } from './i18n'
 import Dock, { type Popup } from './Dock'
-import Guidance from './Guidance'
+import Guidance, { Preview } from './Guidance'
 import Map from './Map'
 import Search, { type Results } from './Search'
 import Settings from './Settings'
@@ -28,6 +30,8 @@ export default function App() {
   const [results, setResults] = useState<Results | null>(null)
   const [line, setLine] = useState<[number, number][] | null>(null)
   const [guidance, setGuidance] = useState<Info | null>(null)
+  // `at` restarts the preview's countdown bar with each new offer
+  const [preview, setPreview] = useState<{ dest: Place | null; routes: Choice[]; at: number }>({ dest: null, routes: [], at: 0 })
   const [routeFailedAt, setRouteFailedAt] = useState(0)
   const [popup, setPopup] = useState<Popup | null>(null)
   const [overCamera, setOverCamera] = useState(false) // a popup was opened during reverse
@@ -57,6 +61,7 @@ export default function App() {
         if (msg.type === 'SearchResults') setResults(msg)
         if (msg.type === 'Route') setLine(msg.line)
         if (msg.type === 'Guidance') setGuidance(msg.guidance)
+        if (msg.type === 'Preview') setPreview({ dest: msg.dest, routes: msg.routes, at: Date.now() })
         if (msg.type === 'RouteFailed') setRouteFailedAt(Date.now())
       }
       ws.onclose = () => {
@@ -136,8 +141,8 @@ export default function App() {
             </span>
           </header>
           <section className="stage">
-            {position && <Map mapKey={mapKey} position={position} line={line} />}
-            {mapKey && position && !line && (
+            {position && <Map mapKey={mapKey} position={position} line={line} preview={preview.routes} />}
+            {mapKey && position && !line && !preview.routes.length && (
               <button className="where-to" onClick={() => toggle('search')}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <circle cx="10.5" cy="10.5" r="6" />
@@ -145,6 +150,16 @@ export default function App() {
                 </svg>
                 {t('whereTo')}
               </button>
+            )}
+            {preview.dest && preview.routes.length > 0 && (
+              <Preview
+                key={preview.at}
+                dest={preview.dest}
+                routes={preview.routes}
+                units={settings.units}
+                onPick={(i) => send({ type: 'PickRoute', i })}
+                onCancel={() => send({ type: 'CancelNav' })}
+              />
             )}
             {guidance && (
               <Guidance

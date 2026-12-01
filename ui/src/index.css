@@ -18,6 +18,7 @@
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   --route: #3e8bff; /* the route on the map and the trip's progress, Tesla-style blue */
+  --route-alt: #8c95a3; /* other routes on offer; the map is always dark */
   font-family: var(--sans);
   background: var(--bg);
   color: var(--fg);
@@ -26,7 +27,7 @@
 
 /* Light theme: the top bar, the dock and every pop-up turn light; the map stays dark.
    Everything inside them reads these variables, so it follows on its own. */
-[data-theme='Light'] :is(.topbar, .dock, .panel, .turn, .trip, .where-to, .recenter, .gps-note) {
+[data-theme='Light'] :is(.topbar, .dock, .panel, .turn, .trip, .preview, .where-to, .recenter, .gps-note) {
   color-scheme: light;
   --bg: #ecebe7;
   --raised: #f7f6f3;
@@ -613,7 +614,8 @@ button {
 /* while navigating, Tesla-style: the next maneuver top-left, the trip card centred above the dock.
    Both square, with just softened corners. */
 .turn,
-.trip {
+.trip,
+.preview {
   position: absolute;
   border-radius: max(0.8vmin, 5px);
   background: var(--raised);
@@ -671,16 +673,15 @@ button {
   font-weight: 500;
 }
 
-.trip .dest,
-.trip .dest-address {
+:is(.trip, .preview) :is(.dest, .dest-address) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.trip .dest { font-size: max(2.5vmin, 15px); }
+:is(.trip, .preview) .dest { font-size: max(2.5vmin, 15px); }
 
-.trip .dest-address {
+:is(.trip, .preview) .dest-address {
   font-size: max(2.1vmin, 12px);
   color: var(--fg-2);
 }
@@ -702,11 +703,56 @@ button {
   transition: transform 1s linear;
 }
 
-.trip .end {
+:is(.trip, .preview) .end {
   height: var(--touch);
   font-size: max(2.6vmin, 15px);
   font-weight: 500;
 }
+
+/* before a trip: the routes on offer, at left so the map frames them on the right */
+.preview {
+  top: var(--pad);
+  left: var(--pad);
+  width: min(30vw, 340px);
+  display: grid;
+  gap: 0.6vmin;
+  padding: 1.8vmin 2.2vmin 0;
+  text-align: left;
+}
+
+.preview .dest-address { margin-bottom: 1vmin; }
+
+.choice {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  min-height: var(--touch);
+  padding: 1.2vmin 0;
+  border-top: 1px solid var(--hair);
+  text-align: left;
+  font-size: max(2.5vmin, 15px);
+}
+
+.choice strong {
+  font-size: max(3.4vmin, 20px);
+  font-weight: 500;
+}
+
+.choice small {
+  grid-column: 1 / -1;
+  font-size: max(2.1vmin, 12px);
+  color: var(--fg-2);
+}
+
+.choice .progress { grid-column: 1 / -1; }
+
+/* the fastest route starts by itself after 10 s: its bar fills meanwhile */
+.countdown span {
+  transition: none;
+  animation: countdown 10s linear both;
+}
+
+@keyframes countdown { from { transform: scaleX(0); } }
 
 /* ---------- search and keyboard ---------- */
 

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl'
+import { LngLatBounds, Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 // Vite moves the library when bundling, so point it at its (self-contained) worker file explicitly
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
+import type { Choice } from './bindings/Choice'
 import type { Position } from './bindings/Position'
 import { t } from './i18n'
 
@@ -15,19 +16,24 @@ setWorkerUrl(workerUrl)
 const withKey = (url: string, key: string) =>
   url.startsWith('https://api.tomtom.com/') && !url.includes('key=') ? `${url}${url.includes('?') ? '&' : '?'}key=${key}` : url
 
-const ROUTE = 'pilota-route'
-const routeData = (line: [number, number][] | null) => ({
+const ROUTE = 'pilota-route' // the active route, or the fastest one on offer
+const ALTS = 'pilota-alts' // the other routes on offer
+type Line = [number, number][]
+const routeData = (lines: Line[]) => ({
   type: 'FeatureCollection' as const,
-  features: line ? [{ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: line } }] : [],
+  features: lines.map((coordinates) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates } })),
 })
+const shownRoute = (line: Line | null, preview: Choice[]) => routeData([line ?? preview[0]?.line].filter((l) => !!l))
+const altRoutes = (preview: Choice[]) => routeData(preview.slice(1).map((c) => c.line))
 
-type Props = { mapKey: string | null; position: Position; line: [number, number][] | null }
+type Props = { mapKey: string | null; position: Position; line: Line | null; preview: Choice[] }
 
 /**
  * The full-stage map: TomTom tiles, the car marker, the route, and follow mode until the user pans away.
  * Following is north-up; while navigating it turns heading-up, tilted, zooming out as speed rises.
+ * Routes on offer are framed whole, to the right of their card.
  */
-export default function Map({ mapKey, position, line }: Props) {
+export default function Map({ mapKey, position, line, preview }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<MapLibre | null>(null)
   const car = useRef<Marker | null>(null)
@@ -36,6 +42,8 @@ export default function Map({ mapKey, position, line }: Props) {
   pos.current = position
   const lineRef = useRef(line)
   lineRef.current = line
+  const previewRef = useRef(preview)
+  previewRef.current = preview
   const [follow, setFollow] = useState(true)
 
   useEffect(() => {
@@ -59,18 +67,19 @@ export default function Map({ mapKey, position, line }: Props) {
       }
       // under the first labels, so street names stay readable on top of the route
       const labels = m.getStyle().layers.find((l) => l.type === 'symbol')?.id
-      m.addSource(ROUTE, { type: 'geojson', data: routeData(lineRef.current) })
-      m.addLayer(
-        {
-          id: ROUTE,
-          type: 'line',
-          source: ROUTE,
-          layout: { 'line-join': 'round', 'line-cap': 'round' },
-          // --route is shared with the trip card's progress bar
-          paint: { 'line-color': getComputedStyle(m.getContainer()).getPropertyValue('--route').trim(), 'line-width': 8 },
-        },
-        labels,
-      )
+      const color = (v: string) => getComputedStyle(m.getContainer()).getPropertyValue(v).trim()
+      // alternatives first, so the blue route draws over them where they share a road
+      for (const [id, data, colour] of [
+        [ALTS, altRoutes(previewRef.current), color('--route-alt')],
+        // --route is shared with the trip card's progress bar
+        [ROUTE, shownRoute(lineRef.current, previewRef.current), color('--route')],
+      ] as const) {
+        m.addSource(id, { type: 'geojson', data })
+        m.addLayer(
+          { id, type: 'line', source: id, layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': colour, 'line-width': 8 } },
+          labels,
+        )
+      }
     })
     m.on('dragstart', () => setFollow(false))
     const el = document.createElement('div')
@@ -86,9 +95,20 @@ export default function Map({ mapKey, position, line }: Props) {
   }, [mapKey])
 
   useEffect(() => {
-    map.current?.getSource<GeoJSONSource>(ROUTE)?.setData(routeData(line))
-    if (line) setFollow(true) // a new route: back to the car
-  }, [line])
+    const m = map.current
+    m?.getSource<GeoJSONSource>(ROUTE)?.setData(shownRoute(line, preview))
+    m?.getSource<GeoJSONSource>(ALTS)?.setData(altRoutes(preview))
+    if (line || !preview.length || !m) {
+      if (!line) framed.current = false // nothing on offer any more: street level again, not the preview's wide view
+      return setFollow(true) // and back to the car
+    }
+    const bounds = new LngLatBounds()
+    for (const c of preview) for (const p of c.line) bounds.extend(p)
+    const pad = m.getContainer().clientHeight * 0.08
+    const card = document.querySelector<HTMLElement>('.preview')?.offsetWidth ?? 0
+    m.fitBounds(bounds, { padding: { top: pad, bottom: pad, left: card + pad * 2, right: pad }, bearing: 0, pitch: 0, duration: 900 })
+    setFollow(false)
+  }, [line, preview])
 
   useEffect(() => {
     const m = map.current

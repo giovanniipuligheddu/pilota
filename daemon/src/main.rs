@@ -34,6 +34,9 @@ struct App {
     key_file: PathBuf,
     http: reqwest::Client,
     route: watch::Sender<nav::Active>,
+    preview: watch::Sender<nav::Preview>,
+    /// Counts failed route requests: each change shows the "couldn't calculate" note on every UI.
+    route_failed: watch::Sender<u32>,
     guidance: watch::Receiver<Option<Guidance>>,
 }
 
@@ -69,8 +72,11 @@ async fn main() {
     // one client for every TomTom call, so its connection is reused between searches
     let http = reqwest::Client::builder().timeout(Duration::from_secs(10)).build().expect("TLS setup");
     let (route, _) = watch::channel(None);
+    let (preview, _) = watch::channel(Vec::new());
+    let (route_failed, _) = watch::channel(0);
     let (guidance_tx, guidance) = watch::channel(None);
     tokio::spawn(nav::follow(position.clone(), route.clone(), guidance_tx));
+    tokio::spawn(nav::reroute(http.clone(), map_key.subscribe(), position.clone(), route.clone(), route_failed.clone()));
     let (drive_tx, drive_rx) = watch::channel(0.0);
     tokio::spawn(nav::drive(drive_rx, route.subscribe(), position_tx.clone()));
     read_simulated_inputs(events.clone(), temp_tx, position_tx, drive_tx);
@@ -90,6 +96,8 @@ async fn main() {
             key_file,
             http,
             route,
+            preview,
+            route_failed,
             guidance,
         });
 
@@ -230,10 +238,13 @@ async fn ws(upgrade: WebSocketUpgrade, State(app): State<App>) -> Response {
 /// One connected UI: sends the screen and settings (now and on every change) and the clock;
 /// receives touches and settings changes.
 async fn client(mut socket: WebSocket, mut app: App) {
-    // answers meant for this UI only (search results, a failed route)
+    // answers meant for this UI only (search results)
     let (reply, mut replies) = mpsc::channel(8);
     let mut route = app.route.subscribe();
     route.mark_changed();
+    let mut preview = app.preview.subscribe();
+    preview.mark_changed();
+    let mut route_failed = app.route_failed.subscribe(); // not marked: a new UI mustn't show an old failure
     app.guidance.mark_changed();
     let mut clock = tokio::time::interval(Duration::from_secs(1));
     let mut settings = app.settings.subscribe();
@@ -262,6 +273,14 @@ async fn client(mut socket: WebSocket, mut app: App) {
             Ok(()) = map_key.changed() => ServerMsg::MapKey { key: map_key.borrow_and_update().clone() },
             Ok(()) = route.changed() => ServerMsg::Route { line: route.borrow_and_update().as_ref().map(|r| r.line()) },
             Ok(()) = app.guidance.changed() => ServerMsg::Guidance { guidance: app.guidance.borrow_and_update().clone() },
+            Ok(()) = preview.changed() => {
+                let p = preview.borrow_and_update();
+                ServerMsg::Preview { dest: p.first().map(|r| r.dest().clone()), routes: p.iter().map(|r| r.choice()).collect() }
+            }
+            Ok(()) = route_failed.changed() => {
+                route_failed.borrow_and_update();
+                ServerMsg::RouteFailed
+            }
             Some(msg) = replies.recv() => msg,
             incoming = socket.recv() => match incoming {
                 Some(Ok(Message::Text(text))) => {
@@ -276,9 +295,18 @@ async fn client(mut socket: WebSocket, mut app: App) {
                         }
                         Ok(ClientMsg::SetMapKey { key }) => save_map_key(&app, key.trim()).await,
                         Ok(ClientMsg::Search { q, lang }) => search(&app, q, lang, reply.clone()),
-                        Ok(ClientMsg::Navigate { place, lang }) => navigate(&app, place, lang, reply.clone()),
+                        Ok(ClientMsg::Navigate { place, lang }) => navigate(&app, place, lang),
+                        Ok(ClientMsg::PickRoute { i }) => nav::start(&app.preview, &app.route, i.into(), None),
                         Ok(ClientMsg::CancelNav) => {
-                            app.route.send_replace(None);
+                            // a preview is dropped on its own: a trip already under way goes on
+                            let had_preview = app.preview.send_if_modified(|p| {
+                                let had = !p.is_empty();
+                                p.clear();
+                                had
+                            });
+                            if !had_preview {
+                                app.route.send_replace(None);
+                            }
                         }
                         Err(_) => {}
                     }
@@ -349,27 +377,30 @@ fn search(app: &App, q: String, lang: String, reply: mpsc::Sender<ServerMsg>) {
     });
 }
 
-/// Calculates a route from the car in the background. Found: it becomes the active route on every UI.
-/// Not found: only the asking UI hears, and any previous route stays.
-fn navigate(app: &App, place: msg::Place, lang: String, reply: mpsc::Sender<ServerMsg>) {
+/// Calculates up to 3 routes from the car in the background and offers them on every UI; the fastest starts
+/// on its own after 10 s unless one is picked or the preview is cancelled. Not found: a note, and any previous route stays.
+fn navigate(app: &App, place: msg::Place, lang: String) {
     if !(-90.0..=90.0).contains(&place.lat) || !(-180.0..=180.0).contains(&place.lon) {
         return;
     }
     let key = app.map_key.borrow().clone();
-    let (http, from, route) = (app.http.clone(), *app.position.borrow(), app.route.clone());
+    let (http, from) = (app.http.clone(), *app.position.borrow());
+    let (preview, route, failed) = (app.preview.clone(), app.route.clone(), app.route_failed.clone());
     tokio::spawn(async move {
+        println!("routing: preview");
         let found = match key {
-            Some(key) => nav::route(&http, &key, from, place, &lang).await,
+            Some(key) => nav::routes(&http, &key, from, &place, &lang, 2).await,
             None => None,
         };
-        match found {
-            Some(r) => {
-                route.send_replace(Some(Arc::new(r)));
-            }
-            None => {
-                let _ = reply.send(ServerMsg::RouteFailed).await;
-            }
-        }
+        let Some(found) = found else {
+            failed.send_modify(|n| *n = n.wrapping_add(1));
+            return;
+        };
+        let found: nav::Preview = found.into_iter().map(Arc::new).collect();
+        let fastest = found[0].clone();
+        preview.send_replace(found);
+        tokio::time::sleep(nav::AUTO_START).await;
+        nav::start(&preview, &route, 0, Some(&fastest));
     });
 }
 

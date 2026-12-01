@@ -2,23 +2,35 @@
 //! The daemon (not the UI) holds the route, so guidance survives a UI reload and keeps going
 //! on the stored line when the signal drops.
 
-use crate::msg::{Guidance, Place, Position};
+use crate::msg::{Choice, Guidance, Place, Position};
 use reqwest::{Client, Url};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
 /// The route being followed, shared by the UI connections, the guidance task and the simulator.
 pub type Active = Option<Arc<Route>>;
 
+/// Routes offered before a trip starts, fastest first; empty when there is nothing to choose.
+pub type Preview = Vec<Arc<Route>>;
+
+/// How long a preview waits before its fastest route starts on its own.
+pub const AUTO_START: Duration = Duration::from_secs(10);
+
 const ARRIVED_M: f64 = 30.0;
+const OFF_ROUTE_M: f64 = 50.0;
+const OFF_FOR: Duration = Duration::from_secs(5);
+const MIN_GAP: Duration = Duration::from_secs(10);
+const REFRESH: Duration = Duration::from_secs(300);
 const EARTH_M: f64 = 6_371_000.0;
 
 #[derive(Debug)]
 pub struct Route {
     dest: Place,
+    lang: String,            // the UI language it was asked in, for reroutes
+    driven_m: f64,           // metres driven on earlier routes of the same trip, so progress survives a reroute
     points: Vec<(f64, f64)>, // lat, lon
     along: Vec<f64>,         // metres from the start at each point
     steps: Vec<Step>,
@@ -53,8 +65,9 @@ pub async fn search(http: &Client, key: &str, q: &str, near: Position, lang: &st
     Some(places(get(http, url).await?))
 }
 
-/// The fastest route by car from `from` to `dest`, with live traffic. `None` on any error.
-pub async fn route(http: &Client, key: &str, from: Position, dest: Place, lang: &str) -> Option<Route> {
+/// Car routes from `from` to `dest` with live traffic, fastest first: the best one and up to `alternatives` more.
+/// `None` on any error or when no route is usable.
+pub async fn routes(http: &Client, key: &str, from: Position, dest: &Place, lang: &str, alternatives: u8) -> Option<Vec<Route>> {
     let path = format!("{},{}:{},{}", from.lat, from.lon, dest.lat, dest.lon);
     let mut url = Url::parse(&format!("https://api.tomtom.com/routing/1/calculateRoute/{path}/json")).ok()?;
     url.query_pairs_mut()
@@ -63,12 +76,20 @@ pub async fn route(http: &Client, key: &str, from: Position, dest: Place, lang: 
         .append_pair("travelMode", "car")
         .append_pair("instructionsType", "text")
         .append_pair("routeRepresentation", "polyline")
+        .append_pair("maxAlternatives", &alternatives.to_string())
         .append_pair("language", language(lang));
     if let Some(h) = from.heading {
         // start in the direction the car is already going, rather than with a U-turn
         url.query_pairs_mut().append_pair("vehicleHeading", &((h.round() as u32) % 360).to_string());
     }
-    Route::from_tomtom(get(http, url).await?, dest)
+    usable(get(http, url).await?, dest, lang)
+}
+
+/// The routes we can follow, fastest first.
+fn usable(res: RouteResponse, dest: &Place, lang: &str) -> Option<Vec<Route>> {
+    let mut routes: Vec<_> = res.routes.into_iter().filter_map(|r| Route::from_tomtom(r, dest.clone(), lang)).collect();
+    routes.sort_by(|a, b| a.time_s.total_cmp(&b.time_s));
+    (!routes.is_empty()).then_some(routes)
 }
 
 async fn get<T: DeserializeOwned>(http: &Client, url: Url) -> Option<T> {
@@ -178,8 +199,7 @@ fn dist(a: (f64, f64), b: (f64, f64)) -> f64 {
 }
 
 impl Route {
-    fn from_tomtom(res: RouteResponse, dest: Place) -> Option<Route> {
-        let r = res.routes.into_iter().next()?;
+    fn from_tomtom(r: TomRoute, dest: Place, lang: &str) -> Option<Route> {
         let points: Vec<_> = r.legs.iter().flat_map(|l| &l.points).map(|p| (p.latitude, p.longitude)).collect();
         let mut along = vec![0.0];
         for w in points.windows(2) {
@@ -198,7 +218,21 @@ impl Route {
                 })
             })
             .collect();
-        (points.len() >= 2 && !steps.is_empty()).then_some(Route { dest, points, along, steps, time_s: r.summary.travel_time_in_seconds })
+        let time_s = r.summary.travel_time_in_seconds;
+        (points.len() >= 2 && !steps.is_empty()).then(|| Route { dest, lang: lang.into(), driven_m: 0.0, points, along, steps, time_s })
+    }
+
+    pub fn dest(&self) -> &Place {
+        &self.dest
+    }
+
+    fn length_m(&self) -> f64 {
+        self.along[self.along.len() - 1]
+    }
+
+    /// What the preview shows of this route.
+    pub fn choice(&self) -> Choice {
+        Choice { line: self.line(), time_s: self.time_s as f32, length_m: self.length_m() as f32 }
     }
 
     /// `[lon, lat]` pairs, the order GeoJSON (and so the map) wants.
@@ -240,7 +274,7 @@ impl Route {
             return None;
         }
         let (along, _) = self.project(p.lat, p.lon);
-        let length = self.along[self.along.len() - 1];
+        let length = self.length_m();
         // move on 10 m before a maneuver, so GPS jitter just after it can't bring it back
         let step = self.steps.iter().find(|s| s.offset_m > along + 10.0).or(self.steps.last())?;
         let left = length - along;
@@ -251,7 +285,7 @@ impl Route {
             left_m: left as f32,
             // shortcut: assumes an even speed along the route; interpolate instruction times if the ETA drifts on mixed routes
             left_s: (self.time_s * left / length.max(1.0)) as f32,
-            progress: (along / length.max(1.0)) as f32,
+            progress: ((self.driven_m + along) / (self.driven_m + length).max(1.0)) as f32,
             dest: self.dest.clone(),
         })
     }
@@ -276,6 +310,121 @@ pub async fn follow(mut position: watch::Receiver<Position>, route: watch::Sende
             *old = g;
             changed
         });
+    }
+}
+
+/// Makes preview route `i` the active one, if it is still offered. `if_first`: only while the preview still starts
+/// with that route, so the auto-start of an old preview can't pick from a newer one.
+pub fn start(preview: &watch::Sender<Preview>, route: &watch::Sender<Active>, i: usize, if_first: Option<&Arc<Route>>) {
+    let mut picked = None;
+    // taken out inside the closure: one step, so two picks can't both get it
+    preview.send_if_modified(|p| {
+        let same = if_first.is_none_or(|r| p.first().is_some_and(|f| Arc::ptr_eq(f, r)));
+        picked = p.get(i).filter(|_| same).cloned();
+        if picked.is_some() {
+            p.clear();
+        }
+        picked.is_some()
+    });
+    if picked.is_some() {
+        route.send_replace(picked);
+    }
+}
+
+#[derive(Debug, PartialEq)]
+enum Ask {
+    OffRoute,
+    Traffic,
+}
+
+/// When to ask TomTom for a new route during a trip. Off route = more than 50 m from the line for 5 s.
+/// Off-route requests are `gap` apart: 10 s, doubling up to 5 min while the car can't get back within 50 m
+/// (a parking lot, no signal), so it doesn't burn the daily quota. Every 5 min a refresh brings fresh traffic.
+struct Timers {
+    off_since: Option<Instant>,
+    asked: Instant,
+    gap: Duration,
+}
+
+impl Timers {
+    fn new(now: Instant) -> Self {
+        Timers { off_since: None, asked: now, gap: MIN_GAP }
+    }
+
+    /// A new route was just calculated: count from now, but keep the backoff.
+    fn restart(&mut self, now: Instant) {
+        self.off_since = None;
+        self.asked = now;
+    }
+
+    fn due(&mut self, off_m: f64, now: Instant) -> Option<Ask> {
+        let off_since = if off_m > OFF_ROUTE_M {
+            Some(*self.off_since.get_or_insert(now))
+        } else {
+            self.off_since = None;
+            self.gap = MIN_GAP;
+            None
+        };
+        let waited = now - self.asked;
+        let ask = if off_since.is_some_and(|t| now - t >= OFF_FOR) && waited >= self.gap {
+            self.gap = (self.gap * 2).min(REFRESH);
+            Ask::OffRoute
+        } else if waited >= REFRESH {
+            Ask::Traffic
+        } else {
+            return None;
+        };
+        self.asked = now;
+        Some(ask)
+    }
+}
+
+/// Once a second: recalculates the route when the car leaves it, and every 5 min for fresh traffic
+/// (which may switch to a faster road). On failure the old route stays; a failed reroute bumps `failed` for the UI note.
+pub async fn reroute(
+    http: Client,
+    key: watch::Receiver<Option<String>>,
+    position: watch::Receiver<Position>,
+    route: watch::Sender<Active>,
+    failed: watch::Sender<u32>,
+) {
+    let mut tick = tokio::time::interval(Duration::from_secs(1));
+    let mut timers = Timers::new(Instant::now());
+    let mut seen: Active = None;
+    loop {
+        tick.tick().await;
+        let now = Instant::now();
+        let r = route.borrow().clone(); // own line: the read lock must end before the write below
+        let Some(r) = r else { continue };
+        if !seen.as_ref().is_some_and(|s| Arc::ptr_eq(s, &r)) {
+            timers.restart(now);
+            seen = Some(r.clone());
+        }
+        let p = *position.borrow();
+        if !p.fix {
+            timers.off_since = None; // a stale position says nothing about where the car is
+            continue;
+        }
+        let (along, off) = r.project(p.lat, p.lon);
+        let Some(ask) = timers.due(off, now) else { continue };
+        let Some(k) = key.borrow().clone() else { continue };
+        println!("routing: {}", if ask == Ask::OffRoute { "off route" } else { "traffic" });
+        match routes(&http, &k, p, &r.dest, &r.lang, 0).await.and_then(|v| v.into_iter().next()) {
+            Some(mut new) => {
+                new.driven_m = r.driven_m + along;
+                // only over the route we started from: a cancel or a new trip during the request wins
+                route.send_if_modified(|cur| {
+                    let same = cur.as_ref().is_some_and(|c| Arc::ptr_eq(c, &r));
+                    if same {
+                        *cur = Some(Arc::new(new));
+                    }
+                    same
+                });
+            }
+            // a failed traffic refresh stays quiet: offline on the route, the note would flash every 5 min
+            None if ask == Ask::OffRoute => failed.send_modify(|n| *n = n.wrapping_add(1)),
+            None => {}
+        }
     }
 }
 
@@ -312,8 +461,12 @@ mod tests {
         Place { name: "Duomo".into(), address: "Piazza del Duomo".into(), lat: 45.01, lon: 9.01 }
     }
 
+    fn parse(json: &str) -> Option<Vec<Route>> {
+        usable(serde_json::from_str(json).unwrap(), &dest(), "it")
+    }
+
     fn route() -> Route {
-        Route::from_tomtom(serde_json::from_str(ROUTE).unwrap(), dest()).unwrap()
+        parse(ROUTE).unwrap().remove(0)
     }
 
     fn at(lat: f64, lon: f64) -> Position {
@@ -350,13 +503,56 @@ mod tests {
         // 5 m before the turn the banner already shows what comes after it
         assert_eq!(r.guidance(at(45.0, 9.01 - 5.0 / M_PER_DEG_LON)).unwrap().maneuver, "ARRIVE");
         assert!(r.guidance(at(45.01 - 20.0 / M_PER_DEG, 9.01)).is_none()); // 20 m from the end: arrived
+
+        // after a reroute, the 1000 m already driven still count
+        let r = Route { driven_m: 1000.0, ..route() };
+        assert!((r.guidance(at(45.0, 9.005)).unwrap().progress - 1393.1 / 2898.2).abs() < 0.001);
     }
 
     #[test]
-    fn rejects_unusable_routes() {
-        assert!(Route::from_tomtom(serde_json::from_str(r#"{"routes":[]}"#).unwrap(), dest()).is_none());
+    fn keeps_usable_routes_fastest_first() {
+        assert!(parse(r#"{"routes":[]}"#).is_none());
         let no_steps = ROUTE.replace(r#""pointIndex":0"#, r#""pointIndex":9"#).replace(r#""pointIndex":1"#, r#""pointIndex":9"#).replace(r#""pointIndex":2"#, r#""pointIndex":9"#);
-        assert!(Route::from_tomtom(serde_json::from_str(&no_steps).unwrap(), dest()).is_none());
+        assert!(parse(&no_steps).is_none());
+
+        // three answers: a slow one, an unusable one, a fast one
+        let one = |json: &str| json.trim_start_matches(r#"{"routes":["#).trim_end_matches("]}").to_string();
+        let slow = one(&ROUTE.replace(r#""travelTimeInSeconds":190"#, r#""travelTimeInSeconds":400"#));
+        let both = format!(r#"{{"routes":[{slow},{},{}]}}"#, one(&no_steps), one(ROUTE));
+        let routes = parse(&both).unwrap();
+        assert_eq!(routes.iter().map(|r| r.choice().time_s).collect::<Vec<_>>(), [190.0, 400.0]);
+        assert_eq!((routes[0].lang.as_str(), routes[0].choice().length_m.round()), ("it", 1898.0));
+    }
+
+    #[test]
+    fn asks_again_when_off_route_or_for_traffic() {
+        let t0 = Instant::now();
+        let s = |n: u64| t0 + Duration::from_secs(n);
+        // the route itself was a request: nothing in its first 10 s
+        let mut t = Timers::new(t0);
+        assert_eq!(t.due(60.0, s(0)), None);
+        assert_eq!(t.due(60.0, s(9)), None);
+        assert_eq!(t.due(60.0, s(10)), Some(Ask::OffRoute));
+
+        let mut t = Timers::new(t0);
+        assert_eq!(t.due(60.0, s(20)), None);
+        assert_eq!(t.due(60.0, s(24)), None);
+        assert_eq!(t.due(60.0, s(25)), Some(Ask::OffRoute)); // off for 5 s
+        // still off: the next try waits 20 s, then 40 s
+        assert_eq!(t.due(60.0, s(44)), None);
+        assert_eq!(t.due(60.0, s(45)), Some(Ask::OffRoute));
+        assert_eq!(t.due(60.0, s(84)), None);
+        assert_eq!(t.due(60.0, s(85)), Some(Ask::OffRoute));
+        // back on the line: the gap is 10 s again
+        assert_eq!(t.due(10.0, s(86)), None);
+        assert_eq!(t.due(60.0, s(87)), None);
+        assert_eq!(t.due(60.0, s(94)), None); // off 7 s, but only 9 s since the last request
+        assert_eq!(t.due(60.0, s(95)), Some(Ask::OffRoute));
+
+        let mut t = Timers::new(t0);
+        assert_eq!(t.due(0.0, s(299)), None);
+        assert_eq!(t.due(0.0, s(300)), Some(Ask::Traffic));
+        assert_eq!(t.due(0.0, s(301)), None);
     }
 
     #[test]
