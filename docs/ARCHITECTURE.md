@@ -61,7 +61,7 @@ REVERSE: from any state goes to HOME and keeps the camera up while reverse is en
 | Screen | Resolution-independent layout; smallest target 1024×600 | End users pick their own screen; production panel is 1024×720 |
 | Storage | NVMe primary, microSD supported | NVMe is faster and sturdier; microSD keeps the entry cost low |
 | Filesystem | Read-only root + writable `/data` partition from v0.1 | Power is cut without warning; microSD corrupts easily |
-| Look | Geist, true black, hairlines, one accent the user picks (saved in `/data/settings.json`), Ice by default | Calm at night, reads as an instrument |
+| Look | Geist, true black, hairlines, monochrome; a Dark (default) or Light theme for the top bar, dock and pop-ups (saved in `/data/settings.json`); the map stays dark, the route is the only colour (blue). Guidance laid out like Tesla's | Calm at night, reads as an instrument; light surfaces for bright days |
 | Languages | English + Italian from v0.1, text in translation files | Retrofitting translations touches every screen |
 | Development | On a PC with simulated hardware; Rust cross-checked for arm64 | Fast iteration without the car |
 | Install | Script on Raspberry Pi OS Lite; flashable image at v1.0 | Script is quick to change while things move |

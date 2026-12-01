@@ -1,13 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { Accent } from './bindings/Accent'
 import type { DateFormat } from './bindings/DateFormat'
 import type { Settings as Prefs } from './bindings/Settings'
+import type { Theme } from './bindings/Theme'
 import type { Units } from './bindings/Units'
 import { t, type Key } from './i18n'
 import Keyboard from './Keyboard'
 import Panel from './Panel'
 
-const ACCENTS: Accent[] = ['Amber', 'Ice', 'Red', 'Sage', 'Cobalt']
+const THEMES: Theme[] = ['Dark', 'Light']
 const DATE_FORMATS: DateFormat[] = ['Dmy', 'Mdy', 'Ymd']
 const UNITS: Units[] = ['Metric', 'Imperial']
 
@@ -71,22 +71,14 @@ export default function Settings({ open, settings, onChange, mapKey, onMapKey, o
       <Panel open={detailOpen} className="detail-panel" title={selected && t(selected)} onClose={() => setSelected(null)}>
         <div className="detail-body" key={selected ?? ''}>
           {selected === 'display' && (
-            <Field label={t('accent')}>
-              <div className="swatches" role="radiogroup" aria-label={t('accent')}>
-                {ACCENTS.map((a) => (
-                  <button
-                    key={a}
-                    role="radio"
-                    aria-checked={settings.accent === a}
-                    className="swatch"
-                    data-accent={a}
-                    onClick={() => onChange({ ...settings, accent: a })}
-                  >
-                    <span className="dot" />
-                    {t(`accent${a}` as const)}
-                  </button>
-                ))}
-              </div>
+            <Field label={t('theme')}>
+              <Segmented
+                label={t('theme')}
+                options={THEMES}
+                value={settings.theme}
+                text={(th) => t(`theme${th}` as const)}
+                onPick={(theme) => onChange({ ...settings, theme })}
+              />
             </Field>
           )}
           {selected === 'dateTime' && (

@@ -1,5 +1,5 @@
 /* PiLota — "instrument" visual language.
-   True black, warm off-white, hairlines, one accent. Sizes scale with the shorter screen side
+   True black, warm off-white, hairlines, no colour but the route; a light theme for the surfaces. Sizes scale with the shorter screen side
    (vmin) so 1024×600 and larger both fit; px floors keep touch targets usable. */
 
 :root {
@@ -17,19 +17,25 @@
   --touch: max(9vmin, 56px);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  --accent: #c9dbe6; /* Ice, the default */
+  --route: #3e8bff; /* the route on the map and the trip's progress, Tesla-style blue */
   font-family: var(--sans);
   background: var(--bg);
   color: var(--fg);
   -webkit-font-smoothing: antialiased;
 }
 
-/* accents, each tuned to read on black without glare at night */
-[data-accent='Amber'] { --accent: #f2a93b; }
-[data-accent='Ice'] { --accent: #c9dbe6; }
-[data-accent='Red'] { --accent: #ff5c4d; }
-[data-accent='Sage'] { --accent: #a3c293; }
-[data-accent='Cobalt'] { --accent: #7b93ff; }
+/* Light theme: the top bar, the dock and every pop-up turn light; the map stays dark.
+   Everything inside them reads these variables, so it follows on its own. */
+[data-theme='Light'] :is(.topbar, .dock, .panel, .turn, .trip, .where-to, .recenter, .gps-note) {
+  color-scheme: light;
+  --bg: #ecebe7;
+  --raised: #f7f6f3;
+  --fg: #111;
+  --fg-2: rgb(17 17 17 / 0.6);
+  --fg-3: rgb(17 17 17 / 0.35);
+  --hair: rgb(17 17 17 / 0.12);
+  color: var(--fg);
+}
 
 body {
   margin: 0;
@@ -60,7 +66,7 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--fg);
   outline-offset: 3px;
 }
 
@@ -76,10 +82,7 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
-.clock .sep {
-  color: var(--accent);
-  margin: 0 0.02em;
-}
+.clock .sep { margin: 0 0.02em; }
 
 .clock .period {
   margin-left: 0.25em;
@@ -105,7 +108,7 @@ button {
   width: 14vmin;
   height: 1px;
   margin-top: 2.4vmin;
-  background: var(--accent);
+  background: var(--fg);
   transform-origin: left;
   animation: draw 900ms var(--ease) 500ms both;
 }
@@ -140,6 +143,7 @@ button {
 .home {
   --bar: max(6vmin, 36px); /* just the height of one line of text */
   --dock: max(7vmin, 40px); /* exactly the car's height */
+  --gap: max(1.6vmin, 10px); /* between the dock and what floats above it */
   display: grid;
   grid-template-rows: var(--bar) 1fr var(--dock);
   place-content: stretch;
@@ -148,6 +152,7 @@ button {
 }
 
 .topbar {
+  background: var(--bg);
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
@@ -206,7 +211,7 @@ button {
   transition: fill 250ms;
 }
 
-.car.active .body { fill: var(--accent); }
+.car.active .body { fill: var(--fg); }
 
 .car .glass,
 .car .tyre { fill: var(--bg); }
@@ -218,7 +223,7 @@ button {
 }
 
 .car .pillar { stroke: var(--fg-2); stroke-width: 0.9; }
-.car.active .pillar { stroke: var(--accent); }
+.car.active .pillar { stroke: var(--fg); }
 .car .lights { stroke: var(--bg); stroke-width: 0.9; }
 
 .apps,
@@ -231,7 +236,7 @@ button {
 
 .volume { justify-self: end; }
 
-/* monochrome line icons; the one whose panel is open takes the accent */
+/* monochrome line icons; the one whose panel is open is brighter */
 .icon {
   display: grid;
   place-items: center;
@@ -258,8 +263,8 @@ button {
   transition: fill 200ms;
 }
 
-.icon.active svg { stroke: var(--accent); }
-.icon.active .dot { fill: var(--accent); }
+.icon.active svg { stroke: var(--fg); }
+.icon.active .dot { fill: var(--fg); }
 
 .icon.small { min-width: max(6vmin, 40px); }
 
@@ -271,7 +276,6 @@ button {
 /* ---------- settings panels ---------- */
 
 .panel {
-  --gap: max(1.6vmin, 10px);
   position: absolute;
   z-index: 1;
   bottom: calc(var(--dock) + var(--gap));
@@ -423,7 +427,7 @@ button {
 
 .categories button:active:not(:disabled) { background: var(--hair); }
 
-.categories button[aria-current='true'] { color: var(--accent); }
+.categories button[aria-current='true'] { background: var(--hair); }
 
 .categories button:disabled {
   cursor: default;
@@ -462,35 +466,6 @@ button {
   color: var(--fg-2);
 }
 
-.swatches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: max(3vmin, 16px);
-}
-
-.swatch {
-  display: grid;
-  justify-items: center;
-  gap: 1vmin;
-  min-width: var(--touch);
-  font-size: max(2.2vmin, 13px);
-  color: var(--fg-3);
-}
-
-.swatch .dot {
-  width: max(6.4vmin, 40px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--accent);
-  transition: box-shadow 200ms var(--ease);
-}
-
-.swatch[aria-checked='true'] { color: var(--fg); }
-
-.swatch[aria-checked='true'] .dot {
-  box-shadow: 0 0 0 3px var(--raised), 0 0 0 4.5px var(--fg);
-}
-
 .segmented {
   display: inline-flex;
   justify-self: start;
@@ -512,7 +487,7 @@ button {
 
 .segmented [aria-checked='true'] {
   background: var(--hair);
-  color: var(--accent);
+  color: var(--fg);
 }
 
 /* ---------- stage: map ---------- */
@@ -526,6 +501,7 @@ button {
 .map {
   position: absolute;
   inset: 0;
+  z-index: 0; /* its own layer: MapLibre's controls stay under the overlays drawn on the map */
 }
 
 /* the car marker, a tiny gauge: the black disc punches a clean hole in the map so the needle reads on anything.
@@ -542,8 +518,8 @@ button {
 }
 
 .puck .needle {
-  fill: var(--accent);
-  stroke: var(--accent);
+  fill: var(--fg);
+  stroke: var(--fg);
   stroke-width: 2.5;
   stroke-linejoin: round; /* softens the corners */
   transition: fill 250ms, stroke 250ms;
@@ -595,7 +571,7 @@ button {
 .recenter svg {
   width: 45%;
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--fg);
   stroke-width: 2;
   stroke-linecap: round;
 }
@@ -625,8 +601,7 @@ button {
 }
 
 .where-to svg,
-.keyboard svg,
-.trip .end svg {
+.keyboard svg {
   width: max(3.6vmin, 22px);
   fill: none;
   stroke: currentColor;
@@ -635,77 +610,102 @@ button {
   stroke-linejoin: round;
 }
 
-.where-to svg { stroke: var(--accent); }
-
-/* while navigating: the next maneuver top-left, the trip bottom-left */
+/* while navigating, Tesla-style: the next maneuver top-left, the trip card centred above the dock.
+   Both square, with just softened corners. */
 .turn,
 .trip {
   position: absolute;
-  left: var(--pad);
-  display: flex;
-  align-items: center;
-  border-radius: 2vmin;
+  border-radius: max(0.8vmin, 5px);
   background: var(--raised);
   box-shadow: 0 0 0 1px var(--hair);
-}
-
-.turn div,
-.trip div {
-  display: grid;
-  gap: 0.4vmin;
-}
-
-.turn strong,
-.trip strong {
-  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
 .turn {
   top: var(--pad);
-  gap: 2.4vmin;
-  max-width: min(46vw, 480px);
-  padding: 2vmin 3vmin 2vmin 2.4vmin;
+  left: var(--pad);
+  display: flex;
+  align-items: center;
+  gap: 1.6vmin;
+  padding: 1.4vmin 2.4vmin 1.4vmin 1.8vmin;
 }
 
 .turn svg {
-  flex: none;
-  width: max(9vmin, 54px);
-  fill: var(--accent);
+  width: max(5.4vmin, 32px);
+  fill: var(--fg);
   transition: rotate 300ms var(--ease);
 }
 
-.turn strong { font-size: max(5vmin, 28px); }
-
-.turn span {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  font-size: max(2.6vmin, 15px);
-  color: var(--fg-2);
+.turn strong {
+  font-size: max(4.4vmin, 26px);
+  font-weight: 500;
 }
 
+/* centred; another pop-up pushes it to the left or right edge, at the panels' pace */
 .trip {
-  bottom: var(--pad);
-  gap: 3.6vmin;
-  padding: 1.4vmin 1.4vmin 1.4vmin 3vmin;
+  bottom: var(--gap);
+  left: 50%;
+  translate: -50% 0;
+  width: min(27vw, 320px);
+  display: grid;
+  text-align: left;
+  gap: 0.6vmin;
+  padding: 1.8vmin 2.2vmin 0;
+  transition: left 380ms var(--ease), translate 380ms var(--ease);
 }
 
-.trip strong { font-size: max(3.6vmin, 20px); }
+.trip.left { left: var(--pad); translate: 0 0; }
+.trip.right { left: calc(100% - var(--pad)); translate: -100% 0; }
 
-.trip span {
-  font-size: max(2.2vmin, 13px);
+.trip-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2vmin;
+  white-space: nowrap;
+  font-size: max(2.5vmin, 15px);
+}
+
+.trip .eta {
+  font-size: max(4.4vmin, 26px);
+  font-weight: 500;
+}
+
+.trip .dest,
+.trip .dest-address {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trip .dest { font-size: max(2.5vmin, 15px); }
+
+.trip .dest-address {
+  font-size: max(2.1vmin, 12px);
   color: var(--fg-2);
+}
+
+.progress {
+  height: 4px;
+  margin-top: 1vmin;
+  border-radius: 2px;
+  background: var(--hair);
+  overflow: hidden;
+}
+
+/* guidance arrives once a second: a linear second-long glide makes the bar creep forward */
+.progress span {
+  display: block;
+  height: 100%;
+  background: var(--route);
+  transform-origin: left;
+  transition: transform 1s linear;
 }
 
 .trip .end {
-  width: var(--touch);
   height: var(--touch);
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--hair);
+  font-size: max(2.6vmin, 15px);
+  font-weight: 500;
 }
 
 /* ---------- search and keyboard ---------- */
@@ -790,7 +790,7 @@ button {
 .keyboard button:active { background: var(--fg-3); }
 .keyboard .wide { flex-grow: 1.5; }
 .keyboard .space { flex-grow: 4; }
-.keyboard [aria-pressed='true'] { color: var(--accent); }
+.keyboard [aria-pressed='true'] { background: var(--fg-3); }
 
 /* the key field in Settings › Navigation */
 .field-note {
@@ -811,7 +811,7 @@ button {
   padding: 0 2vmin;
   border: 1px solid var(--hair);
   border-radius: 1.4vmin;
-  background: #000;
+  background: var(--bg);
   color: var(--fg);
   font: inherit;
   font-size: max(2.4vmin, 14px);
@@ -819,7 +819,7 @@ button {
 }
 
 .key-form input:focus,
-.search-input:focus { outline: none; border-color: var(--accent); }
+.search-input:focus { outline: none; border-color: var(--fg); }
 
 .search-input { flex: none; }
 
@@ -833,7 +833,6 @@ button {
   font-size: max(2.4vmin, 14px);
 }
 
-.key-form > button[type='submit'] { color: var(--accent); }
 .key-form > button:disabled { opacity: 0.4; }
 
 /* ---------- camera (also forced up while reversing) ---------- */

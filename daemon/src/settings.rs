@@ -37,7 +37,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::msg::{Accent, DateFormat, Settings, Units};
+    use crate::msg::{DateFormat, Settings, Theme, Units};
 
     #[test]
     fn round_trip_and_bad_files() {
@@ -46,7 +46,7 @@ mod tests {
         let path = dir.join("settings.json");
 
         assert_eq!(load::<Settings>(&path), Settings::default()); // missing file
-        let custom = Settings { accent: Accent::Cobalt, clock_24h: false, date_format: DateFormat::Mdy, units: Units::Imperial };
+        let custom = Settings { theme: Theme::Light, clock_24h: false, date_format: DateFormat::Mdy, units: Units::Imperial };
         save(&path, &custom).unwrap();
         assert_eq!(load::<Settings>(&path), custom);
         fs::write(&path, "{ not json").unwrap();

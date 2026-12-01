@@ -7,12 +7,6 @@
   "connected": "Connesso",
   "disconnected": "Disconnesso — riconnessione…",
   "settings": "Impostazioni",
-  "accent": "Colore",
-  "accentAmber": "Ambra",
-  "accentIce": "Ghiaccio",
-  "accentRed": "Rosso",
-  "accentSage": "Salvia",
-  "accentCobalt": "Cobalto",
   "clockFormat": "Orologio",
   "clock24h": "24 ore",
   "clock12h": "12 ore",
@@ -56,9 +50,11 @@
   "noResults": "Nessun risultato",
   "searchFailed": "TomTom non raggiungibile. Controlla la connessione",
   "routeFailed": "Impossibile calcolare il percorso",
-  "endNav": "Termina navigazione",
-  "arrival": "arrivo",
+  "endNav": "Termina",
   "shift": "Maiuscole",
   "backspace": "Cancella",
-  "space": "Spazio"
+  "space": "Spazio",
+  "theme": "Tema",
+  "themeDark": "Scuro",
+  "themeLight": "Chiaro"
 }

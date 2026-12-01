@@ -3,7 +3,6 @@ import { Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource } from 'mapli
 import 'maplibre-gl/dist/maplibre-gl.css'
 // Vite moves the library when bundling, so point it at its (self-contained) worker file explicitly
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import type { Accent } from './bindings/Accent'
 import type { Position } from './bindings/Position'
 import { t } from './i18n'
 
@@ -17,19 +16,18 @@ const withKey = (url: string, key: string) =>
   url.startsWith('https://api.tomtom.com/') && !url.includes('key=') ? `${url}${url.includes('?') ? '&' : '?'}key=${key}` : url
 
 const ROUTE = 'pilota-route'
-const accentColour = () => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
 const routeData = (line: [number, number][] | null) => ({
   type: 'FeatureCollection' as const,
   features: line ? [{ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: line } }] : [],
 })
 
-type Props = { mapKey: string | null; position: Position; line: [number, number][] | null; accent: Accent }
+type Props = { mapKey: string | null; position: Position; line: [number, number][] | null }
 
 /**
  * The full-stage map: TomTom tiles, the car marker, the route, and follow mode until the user pans away.
  * Following is north-up; while navigating it turns heading-up, tilted, zooming out as speed rises.
  */
-export default function Map({ mapKey, position, line, accent }: Props) {
+export default function Map({ mapKey, position, line }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<MapLibre | null>(null)
   const car = useRef<Marker | null>(null)
@@ -68,7 +66,8 @@ export default function Map({ mapKey, position, line, accent }: Props) {
           type: 'line',
           source: ROUTE,
           layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': accentColour(), 'line-width': 8 },
+          // --route is shared with the trip card's progress bar
+          paint: { 'line-color': getComputedStyle(m.getContainer()).getPropertyValue('--route').trim(), 'line-width': 8 },
         },
         labels,
       )
@@ -92,10 +91,6 @@ export default function Map({ mapKey, position, line, accent }: Props) {
   }, [line])
 
   useEffect(() => {
-    if (map.current?.getLayer(ROUTE)) map.current.setPaintProperty(ROUTE, 'line-color', accentColour())
-  }, [accent])
-
-  useEffect(() => {
     const m = map.current
     if (!m || !car.current) return
     const { lat, lon, heading, fix } = position
@@ -104,8 +99,8 @@ export default function Map({ mapKey, position, line, accent }: Props) {
     car.current.getElement().classList.toggle('nofix', !fix)
     if (!follow) return
     const nav = line !== null
-    // the car sits below the centre (in the lower third while navigating), so more of the road ahead is visible
-    const padding = { top: m.getContainer().clientHeight * (nav ? 0.4 : 0.16), bottom: 0, left: 0, right: 0 }
+    // the car sits below the centre, so more of the road ahead is visible, yet above the trip card
+    const padding = { top: m.getContainer().clientHeight * 0.16, bottom: 0, left: 0, right: 0 }
     // navigating: 17 in town, out to 15 at 130 km/h
     const navZoom = 17 - Math.min(Math.max(position.speed_kmh - 30, 0), 100) / 50
     const zoom = nav ? navZoom : framed.current ? undefined : STREET_ZOOM

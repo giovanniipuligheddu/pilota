@@ -276,7 +276,7 @@ async fn client(mut socket: WebSocket, mut app: App) {
                         }
                         Ok(ClientMsg::SetMapKey { key }) => save_map_key(&app, key.trim()).await,
                         Ok(ClientMsg::Search { q, lang }) => search(&app, q, lang, reply.clone()),
-                        Ok(ClientMsg::Navigate { lat, lon, lang }) => navigate(&app, lat, lon, lang, reply.clone()),
+                        Ok(ClientMsg::Navigate { place, lang }) => navigate(&app, place, lang, reply.clone()),
                         Ok(ClientMsg::CancelNav) => {
                             app.route.send_replace(None);
                         }
@@ -351,15 +351,15 @@ fn search(app: &App, q: String, lang: String, reply: mpsc::Sender<ServerMsg>) {
 
 /// Calculates a route from the car in the background. Found: it becomes the active route on every UI.
 /// Not found: only the asking UI hears, and any previous route stays.
-fn navigate(app: &App, lat: f64, lon: f64, lang: String, reply: mpsc::Sender<ServerMsg>) {
-    if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
+fn navigate(app: &App, place: msg::Place, lang: String, reply: mpsc::Sender<ServerMsg>) {
+    if !(-90.0..=90.0).contains(&place.lat) || !(-180.0..=180.0).contains(&place.lon) {
         return;
     }
     let key = app.map_key.borrow().clone();
     let (http, from, route) = (app.http.clone(), *app.position.borrow(), app.route.clone());
     tokio::spawn(async move {
         let found = match key {
-            Some(key) => nav::route(&http, &key, from, (lat, lon), &lang).await,
+            Some(key) => nav::route(&http, &key, from, place, &lang).await,
             None => None,
         };
         match found {

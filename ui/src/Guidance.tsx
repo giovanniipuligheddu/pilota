@@ -19,10 +19,18 @@ function duration(s: number) {
   return min < 60 ? fmt(min, 'minute') : `${fmt(Math.floor(min / 60), 'hour')} ${fmt(min % 60, 'minute')}`
 }
 
-type Props = { guidance: Info; units: Units; now: Date | null; h24: boolean; onCancel: () => void }
+type Props = {
+  guidance: Info
+  units: Units
+  now: Date | null
+  h24: boolean
+  /** where the card moves to make room for another pop-up; `null` = centred */
+  side: 'left' | 'right' | null
+  onCancel: () => void
+}
 
-/** While navigating: the next maneuver at top-left, the trip (arrival time, time and distance left, end) at bottom-left. */
-export default function Guidance({ guidance: g, units, now, h24, onCancel }: Props) {
+/** While navigating, in Tesla's layout: the next maneuver at top-left, the trip card centred above the dock. */
+export default function Guidance({ guidance: g, units, now, h24, side, onCancel }: Props) {
   const arrive = new Date((now ?? new Date()).getTime() + g.left_s * 1000)
   const eta = new Intl.DateTimeFormat(lang, { hour: h24 ? '2-digit' : 'numeric', minute: '2-digit', hour12: !h24 }).format(arrive)
   const arriving = g.maneuver.startsWith('ARRIVE')
@@ -37,26 +45,24 @@ export default function Guidance({ guidance: g, units, now, h24, onCancel }: Pro
             d={arriving ? 'M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12zm0-9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z' : 'M12 2l7 8h-4.5v12h-5V10H5z'}
           />
         </svg>
-        <div>
-          <strong>{distance(g.to_maneuver_m, units)}</strong>
-          <span>{g.instruction}</span>
-        </div>
+        <strong>{distance(g.to_maneuver_m, units)}</strong>
       </div>
-      <div className="trip">
-        <div>
-          <strong>{eta}</strong>
-          <span>{t('arrival')}</span>
+      <section className={`trip ${side ?? ''}`}>
+        <div className="trip-head">
+          <strong className="eta">{eta}</strong>
+          <span>
+            {duration(g.left_s)} · {distance(g.left_m, units)}
+          </span>
         </div>
-        <div>
-          <strong>{duration(g.left_s)}</strong>
-          <span>{distance(g.left_m, units)}</span>
+        <p className="dest">{g.dest.name}</p>
+        {g.dest.address && <p className="dest-address">{g.dest.address}</p>}
+        <div className="progress">
+          <span style={{ transform: `scaleX(${g.progress})` }} />
         </div>
-        <button className="end" aria-label={t('endNav')} onClick={onCancel}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
+        <button className="end" onClick={onCancel}>
+          {t('endNav')}
         </button>
-      </div>
+      </section>
     </>
   )
 }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { ClientMsg } from './bindings/ClientMsg'
 import type { DateFormat } from './bindings/DateFormat'
 import type { Guidance as Info } from './bindings/Guidance'
@@ -14,7 +14,7 @@ import Search, { type Results } from './Search'
 import Settings from './Settings'
 
 // what the UI shows until the daemon sends the saved settings
-const DEFAULTS: Prefs = { accent: 'Ice', clock_24h: true, date_format: 'Dmy', units: 'Metric' }
+const DEFAULTS: Prefs = { theme: 'Dark', clock_24h: true, date_format: 'Dmy', units: 'Metric' }
 
 export default function App() {
   const [connected, setConnected] = useState(false)
@@ -81,10 +81,9 @@ export default function App() {
     }
   }, [])
 
-  // layout effect: it runs before the map's own effects, so the map reads the new --accent
-  useLayoutEffect(() => {
-    document.documentElement.dataset.accent = settings.accent
-  }, [settings.accent])
+  useEffect(() => {
+    document.documentElement.dataset.theme = settings.theme
+  }, [settings.theme])
 
   const hour = (now ?? new Date()).getHours()
   const greeting = hour >= 5 && hour < 12 ? 'greetingMorning' : hour >= 12 && hour < 18 ? 'greetingAfternoon' : 'greetingEvening'
@@ -137,7 +136,7 @@ export default function App() {
             </span>
           </header>
           <section className="stage">
-            {position && <Map mapKey={mapKey} position={position} line={line} accent={settings.accent} />}
+            {position && <Map mapKey={mapKey} position={position} line={line} />}
             {mapKey && position && !line && (
               <button className="where-to" onClick={() => toggle('search')}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -153,6 +152,8 @@ export default function App() {
                 units={settings.units}
                 now={now}
                 h24={settings.clock_24h}
+                // another pop-up rising from the dock pushes the card aside; the camera covers the whole stage anyway
+                side={!popup || popup === 'camera' ? null : popup === 'settings' ? 'right' : 'left'}
                 onCancel={() => send({ type: 'CancelNav' })}
               />
             )}
@@ -164,7 +165,7 @@ export default function App() {
             results={results}
             onSearch={(q) => send({ type: 'Search', q, lang })}
             onPick={(p) => {
-              send({ type: 'Navigate', lat: p.lat, lon: p.lon, lang })
+              send({ type: 'Navigate', place: p, lang })
               setPopup(null)
             }}
             onClose={() => setPopup(null)}
@@ -192,7 +193,7 @@ export default function App() {
   )
 }
 
-/** Numerals with the separator in the accent; each character is a span so Welcome can stagger them. */
+/** Numerals and separator, each character a span so Welcome can stagger them. */
 function Clock({ now, h24 }: { now: Date | null; h24: boolean }) {
   const parts = now
     ? new Intl.DateTimeFormat(lang, { hour: h24 ? '2-digit' : 'numeric', minute: '2-digit', hour12: !h24 }).formatToParts(now)

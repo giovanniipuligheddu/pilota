@@ -13,16 +13,13 @@ pub enum Screen {
     Reverse,
 }
 
-/// Accent colours the user can pick; the UI maps each to a tuned hue.
+/// Colour of the top bar, the dock and every pop-up; the map stays dark.
 #[derive(Serialize, Deserialize, TS, Debug, Clone, Copy, PartialEq, Default)]
 #[ts(export)]
-pub enum Accent {
-    Amber,
+pub enum Theme {
     #[default]
-    Ice,
-    Red,
-    Sage,
-    Cobalt,
+    Dark,
+    Light,
 }
 
 /// How the date is written: day/month/year, month/day/year or year-month-day.
@@ -57,7 +54,7 @@ pub struct Position {
 }
 
 /// A search result. `name` is the place's own name, or its address when it has none (then `address` is empty).
-#[derive(Serialize, TS, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, TS, Debug, Clone, PartialEq)]
 #[ts(export)]
 pub struct Place {
     pub name: String,
@@ -72,13 +69,14 @@ pub struct Place {
 pub struct Guidance {
     /// TomTom's maneuver code, e.g. `TURN_LEFT`, `ARRIVE`.
     pub maneuver: String,
-    /// TomTom's sentence for it, already in the UI language.
-    pub instruction: String,
     /// −180…180, negative = left, for the arrow.
     pub turn_deg: f32,
     pub to_maneuver_m: f32,
     pub left_m: f32,
     pub left_s: f32,
+    /// Share of the route already driven, 0…1.
+    pub progress: f32,
+    pub dest: Place,
 }
 
 /// User preferences, saved by the daemon in the data dir.
@@ -87,7 +85,7 @@ pub struct Guidance {
 #[serde(default)]
 #[ts(export)]
 pub struct Settings {
-    pub accent: Accent,
+    pub theme: Theme,
     pub clock_24h: bool,
     pub date_format: DateFormat,
     pub units: Units,
@@ -95,7 +93,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { accent: Accent::Ice, clock_24h: true, date_format: DateFormat::Dmy, units: Units::Metric }
+        Settings { theme: Theme::Dark, clock_24h: true, date_format: DateFormat::Dmy, units: Units::Metric }
     }
 }
 
@@ -158,7 +156,7 @@ pub enum ClientMsg {
     SetMapKey { key: String },
     /// `lang` is the UI language, `"it"` or `"en"`.
     Search { q: String, lang: String },
-    Navigate { lat: f64, lon: f64, lang: String },
+    Navigate { place: Place, lang: String },
     CancelNav,
 }
 
@@ -174,9 +172,9 @@ mod tests {
         assert_eq!(json, r#"{"type":"Screen","screen":"Welcome"}"#);
         let msg: ClientMsg = serde_json::from_str(r#"{"type":"Touch"}"#).unwrap();
         assert_eq!(msg, ClientMsg::Touch);
-        let json = r#"{"type":"SetSettings","settings":{"accent":"Sage","clock_24h":false,"date_format":"Ymd","units":"Imperial"}}"#;
+        let json = r#"{"type":"SetSettings","settings":{"theme":"Light","clock_24h":false,"date_format":"Ymd","units":"Imperial"}}"#;
         let msg: ClientMsg = serde_json::from_str(json).unwrap();
-        let settings = Settings { accent: Accent::Sage, clock_24h: false, date_format: DateFormat::Ymd, units: Units::Imperial };
+        let settings = Settings { theme: Theme::Light, clock_24h: false, date_format: DateFormat::Ymd, units: Units::Imperial };
         assert_eq!(msg, ClientMsg::SetSettings { settings });
         let json = serde_json::to_string(&ServerMsg::OutsideTemp { celsius: None }).unwrap();
         assert_eq!(json, r#"{"type":"OutsideTemp","celsius":null}"#);
@@ -186,15 +184,17 @@ mod tests {
         assert!(serde_json::from_str::<ClientMsg>(r#"{"type":"SetVolume","level":300}"#).is_err());
         let msg: ClientMsg = serde_json::from_str(r#"{"type":"Search","q":"duomo","lang":"it"}"#).unwrap();
         assert_eq!(msg, ClientMsg::Search { q: "duomo".into(), lang: "it".into() });
-        let msg: ClientMsg = serde_json::from_str(r#"{"type":"Navigate","lat":45.5,"lon":9.2,"lang":"en"}"#).unwrap();
-        assert_eq!(msg, ClientMsg::Navigate { lat: 45.5, lon: 9.2, lang: "en".into() });
+        let json = r#"{"type":"Navigate","place":{"name":"Duomo","address":"","lat":45.5,"lon":9.2},"lang":"en"}"#;
+        let place = Place { name: "Duomo".into(), address: String::new(), lat: 45.5, lon: 9.2 };
+        assert_eq!(serde_json::from_str::<ClientMsg>(json).unwrap(), ClientMsg::Navigate { place, lang: "en".into() });
         let json = serde_json::to_string(&ServerMsg::Route { line: Some(vec![[9.2, 45.5]]) }).unwrap();
         assert_eq!(json, r#"{"type":"Route","line":[[9.2,45.5]]}"#);
     }
 
     #[test]
     fn old_settings_file_keeps_its_values() {
+        // saved before the theme replaced the accent colours: the stale field is ignored
         let old: Settings = serde_json::from_str(r#"{"accent":"Cobalt","clock_24h":false}"#).unwrap();
-        assert_eq!(old, Settings { accent: Accent::Cobalt, clock_24h: false, ..Settings::default() });
+        assert_eq!(old, Settings { clock_24h: false, ..Settings::default() });
     }
 }

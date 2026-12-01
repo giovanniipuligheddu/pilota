@@ -18,18 +18,18 @@ const EARTH_M: f64 = 6_371_000.0;
 
 #[derive(Debug)]
 pub struct Route {
+    dest: Place,
     points: Vec<(f64, f64)>, // lat, lon
     along: Vec<f64>,         // metres from the start at each point
     steps: Vec<Step>,
     time_s: f64,
 }
 
-/// One instruction, e.g. "turn left onto Via Roma", placed on the route.
+/// One maneuver, e.g. a left turn, placed on the route.
 #[derive(Debug)]
 struct Step {
     offset_m: f64,
     maneuver: String,
-    message: String,
     turn_deg: f32,
 }
 
@@ -53,9 +53,9 @@ pub async fn search(http: &Client, key: &str, q: &str, near: Position, lang: &st
     Some(places(get(http, url).await?))
 }
 
-/// The fastest route by car from `from` to `to`, with live traffic. `None` on any error.
-pub async fn route(http: &Client, key: &str, from: Position, to: (f64, f64), lang: &str) -> Option<Route> {
-    let path = format!("{},{}:{},{}", from.lat, from.lon, to.0, to.1);
+/// The fastest route by car from `from` to `dest`, with live traffic. `None` on any error.
+pub async fn route(http: &Client, key: &str, from: Position, dest: Place, lang: &str) -> Option<Route> {
+    let path = format!("{},{}:{},{}", from.lat, from.lon, dest.lat, dest.lon);
     let mut url = Url::parse(&format!("https://api.tomtom.com/routing/1/calculateRoute/{path}/json")).ok()?;
     url.query_pairs_mut()
         .append_pair("key", key)
@@ -68,7 +68,7 @@ pub async fn route(http: &Client, key: &str, from: Position, to: (f64, f64), lan
         // start in the direction the car is already going, rather than with a U-turn
         url.query_pairs_mut().append_pair("vehicleHeading", &((h.round() as u32) % 360).to_string());
     }
-    Route::from_tomtom(get(http, url).await?)
+    Route::from_tomtom(get(http, url).await?, dest)
 }
 
 async fn get<T: DeserializeOwned>(http: &Client, url: Url) -> Option<T> {
@@ -150,8 +150,6 @@ struct Instruction {
     #[serde(default)]
     maneuver: String,
     #[serde(default)]
-    message: String,
-    #[serde(default)]
     turn_angle_in_decimal_degrees: f32,
 }
 
@@ -180,7 +178,7 @@ fn dist(a: (f64, f64), b: (f64, f64)) -> f64 {
 }
 
 impl Route {
-    fn from_tomtom(res: RouteResponse) -> Option<Route> {
+    fn from_tomtom(res: RouteResponse, dest: Place) -> Option<Route> {
         let r = res.routes.into_iter().next()?;
         let points: Vec<_> = r.legs.iter().flat_map(|l| &l.points).map(|p| (p.latitude, p.longitude)).collect();
         let mut along = vec![0.0];
@@ -196,12 +194,11 @@ impl Route {
                 Some(Step {
                     offset_m: *along.get(i.point_index)?,
                     maneuver: i.maneuver,
-                    message: i.message,
                     turn_deg: i.turn_angle_in_decimal_degrees,
                 })
             })
             .collect();
-        (points.len() >= 2 && !steps.is_empty()).then_some(Route { points, along, steps, time_s: r.summary.travel_time_in_seconds })
+        (points.len() >= 2 && !steps.is_empty()).then_some(Route { dest, points, along, steps, time_s: r.summary.travel_time_in_seconds })
     }
 
     /// `[lon, lat]` pairs, the order GeoJSON (and so the map) wants.
@@ -249,12 +246,13 @@ impl Route {
         let left = length - along;
         Some(Guidance {
             maneuver: step.maneuver.clone(),
-            instruction: step.message.clone(),
             turn_deg: step.turn_deg,
             to_maneuver_m: (step.offset_m - along).max(0.0) as f32,
             left_m: left as f32,
             // shortcut: assumes an even speed along the route; interpolate instruction times if the ETA drifts on mixed routes
             left_s: (self.time_s * left / length.max(1.0)) as f32,
+            progress: (along / length.max(1.0)) as f32,
+            dest: self.dest.clone(),
         })
     }
 }
@@ -310,8 +308,12 @@ mod tests {
     const M_PER_DEG: f64 = 111_194.93; // north–south
     const M_PER_DEG_LON: f64 = 78_626.4; // east–west at 45°
 
+    fn dest() -> Place {
+        Place { name: "Duomo".into(), address: "Piazza del Duomo".into(), lat: 45.01, lon: 9.01 }
+    }
+
     fn route() -> Route {
-        Route::from_tomtom(serde_json::from_str(ROUTE).unwrap()).unwrap()
+        Route::from_tomtom(serde_json::from_str(ROUTE).unwrap(), dest()).unwrap()
     }
 
     fn at(lat: f64, lon: f64) -> Position {
@@ -339,10 +341,11 @@ mod tests {
     fn guides_to_the_next_turn_and_arrives() {
         let r = route();
         let g = r.guidance(at(45.0, 9.005)).unwrap();
-        assert_eq!((g.maneuver.as_str(), g.instruction.as_str(), g.turn_deg), ("TURN_LEFT", "Turn left", -90.0));
+        assert_eq!((g.maneuver.as_str(), g.turn_deg, &g.dest), ("TURN_LEFT", -90.0, &dest()));
         assert!((g.to_maneuver_m - 393.1).abs() < 1.0);
         assert!((g.left_m - 1505.1).abs() < 1.0);
         assert!((g.left_s - 190.0 * 1505.1 / 1898.2).abs() < 0.5);
+        assert!((g.progress - 393.1 / 1898.2).abs() < 0.001);
 
         // 5 m before the turn the banner already shows what comes after it
         assert_eq!(r.guidance(at(45.0, 9.01 - 5.0 / M_PER_DEG_LON)).unwrap().maneuver, "ARRIVE");
@@ -351,9 +354,9 @@ mod tests {
 
     #[test]
     fn rejects_unusable_routes() {
-        assert!(Route::from_tomtom(serde_json::from_str(r#"{"routes":[]}"#).unwrap()).is_none());
+        assert!(Route::from_tomtom(serde_json::from_str(r#"{"routes":[]}"#).unwrap(), dest()).is_none());
         let no_steps = ROUTE.replace(r#""pointIndex":0"#, r#""pointIndex":9"#).replace(r#""pointIndex":1"#, r#""pointIndex":9"#).replace(r#""pointIndex":2"#, r#""pointIndex":9"#);
-        assert!(Route::from_tomtom(serde_json::from_str(&no_steps).unwrap()).is_none());
+        assert!(Route::from_tomtom(serde_json::from_str(&no_steps).unwrap(), dest()).is_none());
     }
 
     #[test]
